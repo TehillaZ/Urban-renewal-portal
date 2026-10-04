@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 560" role="img" aria-labelledby="title desc">
+  <title id="title">After project mock</title>
+  <desc id="desc">Modern renewed residential tower after completion.</desc>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1e3a5f"/>
+      <stop offset=".58" stop-color="#12121a"/>
+      <stop offset="1" stop-color="#0a0a0f"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e4c97d"/>
+      <stop offset="1" stop-color="#c9a962"/>
+    </linearGradient>
+  </defs>
+  <rect width="900" height="560" fill="url(#sky)"/>
+  <circle cx="748" cy="104" r="210" fill="#c9a962" opacity=".16"/>
+  <rect x="300" y="82" width="300" height="390" rx="18" fill="#171823" stroke="#3d4052" stroke-width="4"/>
+  <rect x="334" y="120" width="82" height="48" rx="8" fill="#6f8eb4" opacity=".64"/>
+  <rect x="484" y="120" width="82" height="48" rx="8" fill="#6f8eb4" opacity=".64"/>
+  <rect x="334" y="196" width="82" height="48" rx="8" fill="#6f8eb4" opacity=".64"/>
+  <rect x="484" y="196" width="82" height="48" rx="8" fill="#6f8eb4" opacity=".64"/>
+  <rect x="334" y="272" width="82" height="48" rx="8" fill="#6f8eb4" opacity=".64"/>
+  <rect x="484" y="272" width="82" height="48" rx="8" fill="#6f8eb4" opacity=".64"/>
+  <rect x="334" y="348" width="82" height="48" rx="8" fill="#6f8eb4" opacity=".64"/>
+  <rect x="484" y="348" width="82" height="48" rx="8" fill="#6f8eb4" opacity=".64"/>
+  <rect x="420" y="410" width="60" height="62" rx="8" fill="url(#gold)"/>
+  <path d="M0 472h900v88H0z" fill="#0a0a0f"/>
+  <path d="M146 478c91-42 193-42 305 0s218 42 318 0" fill="none" stroke="#c9a962" stroke-width="10" opacity=".72"/>
+</svg>

@@ -1,0 +1,1435 @@
+# PLAN.MD — מערכת ניהול פינוי-בינוי
+
+> מסמך תכנון מרכזי לפני כתיבת קוד. מבוסס על אפיון המערכת.
+> **Stack:** Next.js · React · Tailwind · Supabase · Vercel · Resend · Three.js
+
+---
+
+## תוכן עניינים
+
+1. [סקירה כללית](#1-סקירה-כללית)
+2. [סוגי משתמשים והרשאות](#2-סוגי-משתמשים-והרשאות)
+3. [עיצוב ומראה (UI/UX)](#3-עיצוב-ומראה-uiux)
+4. [מודולים ותלויות](#4-מודולים-ותלויות)
+5. [מבנה Database (Supabase)](#5-מבנה-database-supabase)
+6. [Build Order — שלבי פיתוח](#6-build-order--שלבי-פיתוח)
+7. [זרימות משתמש (User Flows)](#7-זרימות-משתמש-user-flows)
+8. [אינטגרציות](#8-אינטגרציות)
+9. [מיילים (Resend)](#9-מיילים-resend)
+10. [שיקולים טכניים](#10-שיקולים-טכניים)
+11. [הוראות שימוש במערכת](#11-הוראות-שימוש-במערכת)
+12. [משתני סביבה](#12-משתני-סביבה)
+13. [Deployment (Vercel)](#13-deployment-vercel)
+14. [Roadmap עתידי (Post-MVP)](#14-roadmap-עתידי-post-mvp)
+
+---
+
+## 1. סקירה כללית
+
+### חזון
+
+מערכת ניהול פינוי-בינוי עם **פורטל דיירים חכם** שמטרתו המרכזית היא להוביל דיירים לחתימה על הסכם פינוי-בינוי באמצעות:
+
+- **חוויית אמון** — שקיפות מלאה, מסמכים ברורים, התקדמות גלויה
+- **המחשה ויזואלית** — דירה עתידית בתלת-מימד
+- **הנעה לפעולה** — מסלול ברור עד לחתימה דיגיטלית
+
+המערכת משלבת בין **מערכת ניהול ליזם** לבין **פורטל אישי לדיירים**, כאשר הדגש המרכזי הוא יצירת חוויה רגשית-חזותית שמורידה התנגדויות ומגבירה חתימות.
+
+### מטרת המערכת
+
+להפוך תהליך פינוי-בינוי מורכב, משפטי ומלא חוסר ודאות — לחוויה **ברורה, ויזואלית ומבוססת אמון**, שבה הדייר:
+
+- רואה את העתיד שלו בצורה מוחשית
+- מבין בדיוק מה הוא מקבל (מ"ר, מרפסת, ממ"ד וכו')
+- עוקב אחר התקדמות הפרויקט
+- חותם דיגיטלית עד לרגע האישור הסופי
+
+### Stack טכנולוגי
+
+| שכבה | טכנולוגיה |
+|------|-----------|
+| Frontend | Next.js 14+ (App Router), React, Tailwind CSS |
+| Backend & Database | Supabase (PostgreSQL, Auth, Storage, Edge Functions) |
+| Deployment | Vercel |
+| Email | Resend (+ React Email לתבניות) |
+| 3D Viewer | Three.js + `@react-three/fiber` + `@react-three/drei` |
+| SMS OTP | Supabase Auth + ספק SMS (Twilio / MessageBird / ספק ישראלי) |
+| אנימציות | Framer Motion |
+
+### ארכיטקטורה כללית
+
+```mermaid
+flowchart TB
+    subgraph frontend [Next.js Frontend]
+        ResidentPortal[ResidentPortal]
+        DeveloperAdmin[DeveloperAdmin]
+        SystemAdmin[SystemAdmin]
+    end
+    subgraph supabase [Supabase]
+        Auth[SMS OTP Auth]
+        DB[(PostgreSQL + RLS)]
+        Storage[File Storage]
+        EdgeFn[Edge Functions]
+    end
+    subgraph external [External Services]
+        Resend[Resend Email]
+        SMS[SMS Provider]
+        ThreeJS[Three.js 3D Models]
+    end
+    ResidentPortal --> Auth
+    Auth --> SMS
+    DeveloperAdmin --> DB
+    SystemAdmin --> DB
+    frontend --> Storage
+    EdgeFn --> Resend
+    ResidentPortal --> ThreeJS
+```
+
+### מבנה תיקיות (יעד)
+
+```
+renewal/
+├── app/
+│   ├── (auth)/
+│   │   └── login/page.tsx
+│   ├── (resident)/
+│   │   ├── dashboard/page.tsx
+│   │   ├── apartment/page.tsx
+│   │   ├── documents/page.tsx
+│   │   ├── sign/page.tsx
+│   │   └── completed-projects/page.tsx
+│   ├── (developer)/
+│   │   ├── projects/page.tsx
+│   │   ├── projects/[id]/page.tsx
+│   │   ├── residents/page.tsx
+│   │   └── documents/page.tsx
+│   ├── (admin)/
+│   │   ├── companies/page.tsx
+│   │   ├── analytics/page.tsx
+│   │   └── permissions/page.tsx
+│   ├── api/
+│   │   ├── auth/
+│   │   ├── webhooks/
+│   │   └── signatures/
+│   └── layout.tsx
+├── components/
+│   ├── ui/
+│   ├── resident/
+│   ├── developer/
+│   ├── admin/
+│   └── three/
+├── lib/
+│   ├── supabase/
+│   │   ├── client.ts
+│   │   ├── server.ts
+│   │   └── middleware.ts
+│   ├── email/
+│   └── utils/
+├── emails/
+│   ├── invite-resident.tsx
+│   ├── project-update.tsx
+│   ├── signature-request.tsx
+│   └── signature-confirmed.tsx
+├── supabase/
+│   └── migrations/
+├── public/
+├── PLAN.MD
+└── .env.local
+```
+
+---
+
+## 2. סוגי משתמשים והרשאות
+
+### טבלת תפקידים
+
+| תפקיד | קוד ב-DB | גישה | יכולות עיקריות |
+|-------|----------|------|----------------|
+| **דייר** | `resident` | פורטל אישי בלבד | צפייה בדירה עתידית, התקדמות, מסמכים, חתימה דיגיטלית, פרויקטים שהסתיימו |
+| **יזם / מנהל פרויקט** | `developer` | פanel ניהול פרויקט | יצירת פרויקטים, ניהול בניינים ודיירים, העלאת מסמכים והדמיות, עדכון שלבים, שליחת הודעות |
+| **אדמין מערכת** | `admin` | פanel מערכת מלא | ניהול חברות (tenants), הרשאות, אנליטיקות מערכת |
+
+> **הערה:** באפיון המקורי מופיע `digger` — ביישום נשתמש ב-`resident` לבהירות.
+
+### מטריצת הרשאות
+
+| פעולה | דייר | יזם | אדמין |
+|-------|:----:|:---:|:-----:|
+| צפייה בדשבורד אישי | ✅ | — | — |
+| צפייה בדירה 3D שלו | ✅ | — | — |
+| חתימה דיגיטלית | ✅ | — | — |
+| צפייה בפרויקטים שהסתיימו | ✅ | ✅ | ✅ |
+| יצירת/עריכת פרויקט | — | ✅ | ✅ |
+| ניהול דיירים | — | ✅ | ✅ |
+| העלאת מסמכים ומודלים | — | ✅ | ✅ |
+| שליחת עדכונים לדיירים | — | ✅ | ✅ |
+| ניהול חברות (SaaS) | — | — | ✅ |
+| צפייה באנליטיקות מערכת | — | — | ✅ |
+
+### RLS (Row Level Security)
+
+כל טבלה ב-Supabase תוגן ב-RLS policies:
+
+- **דייר** — גישה רק לשורות עם `project_id` / `resident_id` שלו
+- **יזם** — גישה לפרויקטים של `company_id` שלו
+- **אדמין** — גישה לכל הנתונים (או לפי tenant)
+
+```mermaid
+flowchart LR
+    Request[Request] --> AuthCheck{Authenticated?}
+    AuthCheck -->|No| Deny[403 Deny]
+    AuthCheck -->|Yes| RoleCheck{Role?}
+    RoleCheck -->|resident| ResidentRLS[Filter by resident_id]
+    RoleCheck -->|developer| DevRLS[Filter by company_id]
+    RoleCheck -->|admin| AdminRLS[Full access]
+    ResidentRLS --> Data[(Data)]
+    DevRLS --> Data
+    AdminRLS --> Data
+```
+
+---
+
+## 3. עיצוב ומראה (UI/UX)
+
+### עקרונות עיצוב — "Dark Luxury"
+
+עיצוב כהה יוקרתי שמעביר תחושת **אמינות, יוקרה ועתיד**. ייושם בשלב 10 (ליטוש UX), אך יוגדר כ-convention מההתחלה.
+
+#### פלטת צבעים
+
+| שימוש | צבע | Hex |
+|-------|-----|-----|
+| רקע ראשי | שחור-כחול עמוק | `#0A0A0F` |
+| רקע משני / כרטיסים | אפור-כחול כהה | `#12121A` |
+| Accent ראשי | זהב / נחושת | `#C9A962` |
+| Accent משני | כחול עמוק | `#1E3A5F` |
+| טקסט ראשי | לבן-חם | `#F5F5F0` |
+| טקסט משני | אפור בהיר | `#A0A0A8` |
+| הצלחה (חתום) | ירוק עדין | `#4ADE80` |
+| אזהרה (ממתין) | כתום עדין | `#FB923C` |
+
+#### טיפוגרפיה
+
+- **כותרות:** Heebo Bold — תמיכה מלאה בעברית RTL
+- **גוף טקסט:** Rubik Regular
+- **מספרים / נתונים:** Rubik Medium
+
+#### אלמנטים UI
+
+- כרטיסים עם **glassmorphism** עדין (`backdrop-blur`, שקיפות 5-10%)
+- צללים רכים (`box-shadow` עם opacity נמוכה)
+- **Border radius** גדול (12-16px) לכרטיסים
+- אנימציות מעבר חלקות עם **Framer Motion**
+- Progress bars עם gradient זהב
+- כפתורי CTA בולטים בצבע accent
+
+#### RTL
+
+- כל הממשק בעברית, כיוון **RTL** (`dir="rtl"`)
+- Tailwind RTL plugin או logical properties (`ms-`, `me-`, `ps-`, `pe-`)
+
+### תיאור מסכים עיקריים
+
+| מסך | תיאור ויזואלי |
+|-----|---------------|
+| **התחברות** | מסך מינימלי ומרכז — לוגו החברה, שדה טלפון, שדה OTP, כפתור כניסה. רקע כהה עם gradient עדין |
+| **דשבורד דייר** | Hero עם preview תלת-ממדי קטן, כרטיס "מה אתה מקבל", progress bar אחוז חתימות, סטטוס אישי, CTA "חתום עכשיו" |
+| **דירה עתידית** | Viewer תלת-ממדי full-screen, panel צד (ימין ב-RTL) עם פירוט חדרים ושדרוגים, כפתורי סיבוב/זום |
+| **מסמכים** | רשימת cards עם אייקון, כותרת, הסבר פשוט. לחיצה פותחת PDF viewer inline |
+| **חתימה** | חוזה scrollable, אזור canvas לחתימה, checkbox "קראתי ואני מאשר", כפתור אישור סופי |
+| **פרויקטים קודמים** | גaleria Before/After עם slider, כרטיסי פרויקט לפי קטגוריה, מידע על זמן ביצוע |
+| **פanel יזם** | Sidebar navigation, טבלאות דיירים/בניינים, forms, upload zones, dashboard עם סטטיסטיקות |
+
+### Wireframe — דשבורד דייר
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│  [Logo]                              שלום, יוסי  [יציאה]  │
+├─────────────────────────────────────────────────────────────┤
+│                                                             │
+│  ┌─────────────────────────┐  ┌──────────────────────────┐  │
+│  │                         │  │  מה אתה מקבל             │  │
+│  │   [ 3D Preview ]        │  │  ─────────────────       │  │
+│  │   דירה עתידית           │  │  📐 95 מ"ר (+15)         │  │
+│  │                         │  │  🛏️  4 חדרים (+1)        │  │
+│  │   [צפה בדירה המלאה →]   │  │  🌿 מרפסת 12 מ"ר         │  │
+│  │                         │  │  🛡️  ממ"ד                │  │
+│  └─────────────────────────┘  │  🚗 חניה                 │  │
+│                                 └──────────────────────────┘  │
+│                                                             │
+│  ┌──────────────────────────────────────────────────────┐   │
+│  │  התקדמות חתימות בפרויקט                              │   │
+│  │  ████████████████░░░░░░░░░░  68%  (34/50 דיירים)    │   │
+│  └──────────────────────────────────────────────────────┘   │
+│                                                             │
+│  ┌──────────────┐  ┌──────────────┐  ┌──────────────────┐   │
+│  │ ⏳ ממתין     │  │ 📄 מסמכים   │  │ ✍️ חתום על       │   │
+│  │  לחתימה      │  │  3 מסמכים   │  │  ההסכם →         │   │
+│  └──────────────┘  └──────────────┘  └──────────────────┘   │
+│                                                             │
+│  ┌──────────────────────────────────────────────────────┐   │
+│  │  📅 ציר זמן פרויקט                                   │   │
+│  │  ●────●────●────○────○────○                          │   │
+│  │  תכנון  היתר  חתימות  הריסה  בנייה  מסירה           │   │
+│  └──────────────────────────────────────────────────────┘   │
+│                                                             │
+│  [🏗️ פרויקטים קודמים של החברה]                              │
+└─────────────────────────────────────────────────────────────┘
+```
+
+### Wireframe — מסך חתימה
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│  ← חזרה לדשבורד          חתימה על הסכם                     │
+├─────────────────────────────────────────────────────────────┤
+│                                                             │
+│  ┌──────────────────────────────────────────────────────┐   │
+│  │  הסכם פינוי-בינוי — פרויקט "שכונת הדקל"             │   │
+│  │  ─────────────────────────────────────────────       │   │
+│  │  [PDF / טקסט החוזה — scrollable]                     │   │
+│  │  ...                                                  │   │
+│  │  ...                                                  │   │
+│  └──────────────────────────────────────────────────────┘   │
+│                                                             │
+│  ┌──────────────────────────────────────────────────────┐   │
+│  │  חתימה דיגיטלית:                                     │   │
+│  │  ┌────────────────────────────────────────────────┐  │   │
+│  │  │                                                │  │   │
+│  │  │         [Canvas — צייר כאן]                    │  │   │
+│  │  │                                                │  │   │
+│  │  └────────────────────────────────────────────────┘  │   │
+│  │  [נקה]                                               │   │
+│  └──────────────────────────────────────────────────────┘   │
+│                                                             │
+│  ☑ קראתי את ההסכם ואני מאשר/ת את תנאיו                    │
+│                                                             │
+│              [ ✍️ אישור וחתימה סופית ]                      │
+│                                                             │
+└─────────────────────────────────────────────────────────────┘
+```
+
+### Wireframe — פanel יזם
+
+```
+┌──────────┬──────────────────────────────────────────────────┐
+│          │  פרויקט: שכונת הדקל          [+ פרויקט חדש]   │
+│  📊      ├──────────────────────────────────────────────────┤
+│  דשבורד  │                                                  │
+│          │  ┌─────────┐ ┌─────────┐ ┌─────────┐            │
+│  🏗️      │  │ 50      │ │ 68%     │ │ 3       │            │
+│  פרויקטים│  │ דיירים  │ │ חתומים  │ │ בניינים │            │
+│          │  └─────────┘ └─────────┘ └─────────┘            │
+│  👥      │                                                  │
+│  דיירים  │  ┌────────────────────────────────────────────┐  │
+│          │  │ בניין          │ דיירים │ חתומים │ פעולות │  │
+│  📄      │  ├────────────────┼────────┼────────┼────────┤  │
+│  מסמכים  │  │ הרצל 15        │ 20     │ 14     │ [···]  │  │
+│          │  │ בialik 8       │ 18     │ 12     │ [···]  │  │
+│  📤      │  │ ויצמן 3        │ 12     │ 8      │ [···]  │  │
+│  העלאות  │  └────────────────────────────────────────────┘  │
+│          │                                                  │
+│  ⚙️      │  [+ הוסף דייר]  [📤 העלה מסמך]  [📧 שלח עדכון]  │
+│  הגדרות  │                                                  │
+└──────────┴──────────────────────────────────────────────────┘
+```
+
+---
+
+## 4. מודולים ותלויות
+
+### מפת מודולים
+
+```mermaid
+flowchart LR
+    Users[UsersAndAuth] --> Projects[Projects]
+    Projects --> Residents[ResidentsPortal]
+    Projects --> Documents[Documents]
+    Documents --> Signatures[Signatures]
+    Residents --> ThreeD[3DModels]
+    Projects --> Notifications[Notifications]
+```
+
+### פירוט מודולים
+
+| # | מודול | תיאור | מורכבות | תלויות |
+|---|-------|-------|---------|--------|
+| 1 | **משתמשים והרשאות** | ניהול כניסות, תפקידים, SMS OTP, RLS | בינונית | — (בסיס) |
+| 2 | **פרויקטים** | יצירת פרויקטים, בניינים, שלבי התקדמות | גבוהה | משתמשים |
+| 3 | **פורטל דיירים** | דשבורד אישי, חוויית משתמש, timeline | גבוהה | פרויקטים + דיירים |
+| 4 | **חתימות** | חתימה דיגיטלית, ניהול הסכמים, audit trail | גבוהה | מסמכים + משתמשים |
+| 5 | **מודל תלת-ממד** | הצגת דירות עתידיות, viewer אינטראקטיבי | גבוהה מאוד | דיירים + מודלים |
+| 6 | **תקשורת והתראות** | מיילים (Resend), עדכונים לדיירים | בינונית | פרויקטים |
+
+### פיצ'רים מרכזיים לפי מודול
+
+#### מודול 1 — משתמשים והרשאות
+- התחברות באמצעות טלפון + SMS OTP
+- ניהול תפקידים (resident / developer / admin)
+- Middleware להגנה על routes
+- RLS policies
+
+#### מודול 2 — פרויקטים
+- יצירת פרויקט חדש
+- ניהול בניינים (address, floors, status)
+- ניהול דיירים (apartment_number, signed status)
+- עדכון שלבי פרויקט (progress_stage)
+- חישוב אחוז חתימות אוטומטי
+
+#### מודול 3 — פורטל דיירים
+- דשבורד אישי לכל דייר
+- הצגת יתרונות השדרוג (מ"ר, מרפסת, ממ"ד)
+- אחוז חתימות בפרויקט
+- ציר זמן פרויקט (Timeline)
+- סטטוס חתימה אישי
+- פורטל פרויקטים שהסתיימו (Before/After)
+
+#### מודול 4 — חתימות
+- חתימה על הסכם פינוי-בינוי
+- Canvas חתימה דיגיטלית
+- שמירת זמן חתימה + signature data
+- סטטוס חתום / לא חתום
+- תיעוד מלא לצורכי בקרה (events log)
+
+#### מודול 5 — מודל תלת-ממד
+- Viewer תלת-ממדי של הדירה העתידית
+- סיבוב / זום / pan
+- פירוט חדרים ושדרוגים
+- Lazy loading + Draco compression
+
+#### מודול 6 — תקשורת והתראות
+- 4 תבניות מייל (Resend)
+- טריגרים אוטומטיים (יצירת דייר, שינוי שלב, בקשת חתימה, אישור חתימה)
+- התראות in-app (אופציונלי)
+
+---
+
+## 5. מבנה Database (Supabase)
+
+### ERD — יחסים בין טבלאות
+
+```mermaid
+erDiagram
+    companies ||--o{ projects : has
+    companies ||--o{ users : employs
+    projects ||--o{ buildings : contains
+    projects ||--o{ documents : has
+    projects ||--o{ events : logs
+    buildings ||--o{ residents : houses
+    users ||--o| residents : is
+    residents ||--o| apartments_future : will_get
+    residents ||--o{ signatures : signs
+    documents ||--o{ signatures : requires
+
+    companies {
+        uuid id PK
+        string name
+        string logo_url
+        timestamp created_at
+    }
+    users {
+        uuid id PK
+        string phone
+        enum role
+        uuid company_id FK
+        uuid project_id FK
+        timestamp created_at
+    }
+    projects {
+        uuid id PK
+        string name
+        enum status
+        string progress_stage
+        float signature_percentage
+        uuid company_id FK
+        uuid created_by FK
+        timestamp created_at
+    }
+    buildings {
+        uuid id PK
+        uuid project_id FK
+        string address
+        int floors
+        enum status
+    }
+    residents {
+        uuid id PK
+        uuid user_id FK
+        uuid building_id FK
+        string apartment_number
+        boolean signed
+        timestamp signed_at
+    }
+    apartments_future {
+        uuid id PK
+        uuid resident_id FK
+        string model_3d_url
+        float size_after
+        int rooms_after
+        boolean balcony
+        boolean parking
+        boolean mamad
+    }
+    documents {
+        uuid id PK
+        uuid project_id FK
+        string title
+        string file_url
+        enum type
+        string description
+    }
+    signatures {
+        uuid id PK
+        uuid resident_id FK
+        uuid document_id FK
+        timestamp signed_at
+        jsonb signature_data
+        string ip_address
+    }
+    events {
+        uuid id PK
+        uuid project_id FK
+        enum type
+        string description
+        jsonb metadata
+        timestamp created_at
+    }
+```
+
+### טבלאות — פירוט שדות
+
+#### `companies` (SaaS tenant)
+
+| שדה | טיפוס | תיאור |
+|-----|-------|-------|
+| id | uuid PK | מזהה ייחודי |
+| name | text | שם החברה / היזם |
+| logo_url | text | לוגו לפורטל |
+| created_at | timestamptz | תאריך יצירה |
+
+#### `users`
+
+| שדה | טיפוס | תיאור |
+|-----|-------|-------|
+| id | uuid PK | מזהה (מקושר ל-auth.users) |
+| phone | text UNIQUE | מספר טלפון |
+| role | enum | `resident` / `developer` / `admin` |
+| company_id | uuid FK | שיוך לחברה |
+| project_id | uuid FK | שיוך לפרויקט (לדיירים) |
+| created_at | timestamptz | תאריך יצירה |
+
+#### `projects`
+
+| שדה | טипוס | תיאור |
+|-----|-------|-------|
+| id | uuid PK | מזהה ייחודי |
+| name | text | שם הפרויקט |
+| status | enum | `draft` / `active` / `signing` / `construction` / `completed` |
+| progress_stage | text | שלב נוכחי (תכנון, היתר, חתימות...) |
+| signature_percentage | float | אחוז חתימות (מחושב) |
+| company_id | uuid FK | שיוך לחברה |
+| created_by | uuid FK | יזם שיצר |
+| created_at | timestamptz | תאריך יצירה |
+
+#### `buildings`
+
+| שדה | טיפוס | תיאור |
+|-----|-------|-------|
+| id | uuid PK | מזהה ייחודי |
+| project_id | uuid FK | שיוך לפרויקט |
+| address | text | כתובת הבניין |
+| floors | int | מספר קומות |
+| status | enum | `active` / `completed` |
+
+#### `residents`
+
+| שדה | טיפוס | תיאור |
+|-----|-------|-------|
+| id | uuid PK | מזהה ייחודי |
+| user_id | uuid FK | קישור למשתמש |
+| building_id | uuid FK | שיוך לבניין |
+| apartment_number | text | מספר דירה |
+| signed | boolean | האם חתם |
+| signed_at | timestamptz | מתי חתם |
+
+#### `apartments_future`
+
+| שדה | טיפוס | תיאור |
+|-----|-------|-------|
+| id | uuid PK | מזהה ייחודי |
+| resident_id | uuid FK | שיוך לדייר |
+| model_3d_url | text | URL למודל תלת-ממדי |
+| size_after | float | גודל דירה עתידית (מ"ר) |
+| size_before | float | גודל דירה נוכחית (מ"ר) |
+| rooms_after | int | חדרים עתידיים |
+| rooms_before | int | חדרים נוכחיים |
+| balcony | boolean | מרפסת |
+| balcony_size | float | גודל מרפסת (מ"ר) |
+| parking | boolean | חניה |
+| mamad | boolean | ממ"ד |
+
+#### `documents`
+
+| שדה | טיפוס | תיאור |
+|-----|-------|-------|
+| id | uuid PK | מזהה ייחודי |
+| project_id | uuid FK | שיוך לפרויקט |
+| title | text | כותרת המסמך |
+| file_url | text | URL ב-Storage |
+| type | enum | `agreement` / `plan` / `info` / `other` |
+| description | text | הסבר פשוט לדייר |
+
+#### `signatures`
+
+| שדה | טיפוס | תיאור |
+|-----|-------|-------|
+| id | uuid PK | מזהה ייחודי |
+| resident_id | uuid FK | דייר שחתם |
+| document_id | uuid FK | מסמך שנחתם |
+| signed_at | timestamptz | זמן חתימה |
+| signature_data | jsonb | נתוני חתימה (image base64, hash) |
+| ip_address | text | IP לצורכי audit |
+
+#### `events` (Audit Log)
+
+| שדה | טיפוס | תיאור |
+|-----|-------|-------|
+| id | uuid PK | מזהה ייחודי |
+| project_id | uuid FK | שיוך לפרויקט |
+| type | enum | `signature` / `stage_change` / `document_upload` / `invite` / `login` |
+| description | text | תיאור האירוע |
+| metadata | jsonb | נתונים נוספים |
+| created_at | timestamptz | זמן האירוע |
+
+### RLS Policies — Outline
+
+```sql
+-- דייר: רואה רק את הנתונים שלו
+CREATE POLICY resident_own_data ON residents
+  FOR SELECT USING (user_id = auth.uid());
+
+CREATE POLICY resident_own_apartment ON apartments_future
+  FOR SELECT USING (resident_id IN (
+    SELECT id FROM residents WHERE user_id = auth.uid()
+  ));
+
+-- יזם: רואה פרויקטים של החברה שלו
+CREATE POLICY developer_company_projects ON projects
+  FOR ALL USING (company_id IN (
+    SELECT company_id FROM users WHERE id = auth.uid()
+  ));
+
+-- אדמין: גישה מלאה
+CREATE POLICY admin_full_access ON projects
+  FOR ALL USING (
+    EXISTS (SELECT 1 FROM users WHERE id = auth.uid() AND role = 'admin')
+  );
+```
+
+### Supabase Storage Buckets
+
+| Bucket | תוכן | גישה |
+|--------|------|------|
+| `documents` | PDF, מסמכים משפטיים | Signed URLs, expiry 1h |
+| `models-3d` | GLB/GLTF מודלים | Public read (CDN) |
+| `before-after` | תמונות Before/After | Public read |
+| `signatures` | תמונות חתימה | Private, RLS |
+
+### Database Triggers
+
+- **`update_signature_percentage`** — Trigger על `residents.signed` שמחשב מחדש `projects.signature_percentage`
+- **`log_event_on_signature`** — Trigger על INSERT ל-`signatures` שיוצר רשומה ב-`events`
+- **`log_event_on_stage_change`** — Trigger על UPDATE ל-`projects.progress_stage`
+
+---
+
+## 6. Build Order — שלבי פיתוח
+
+### סקירה
+
+| שלב | שם | מורכבות | תלויות |
+|-----|-----|---------|--------|
+| 1 | תשתית + Auth SMS | בינונית | — |
+| 2 | פרויקטים ודיירים | גבוהה | שלב 1 |
+| 3 | דשבורד דייר בסיסי | גבוהה | שלב 2 |
+| 4 | מסמכים | בינונית | שלב 2 |
+| 5 | חתימה דיגיטלית | גבוהה | שלב 4 |
+| 6 | אחוזי חתימות | נמוכה | שלב 5 |
+| 7 | תלת-ממד | גבוהה מאוד | שלב 3 |
+| 8 | פרויקטים קודמים | בינונית | שלב 2 |
+| 9 | מיילים והתראות | בינונית | שלב 2 |
+| 10 | UX polish | בינונית | כל השלבים |
+
+---
+
+### שלב 1 — תשתית + Auth SMS
+
+**מטרה:** הקמת פרויקט Next.js, חיבור Supabase, מערכת התחברות SMS OTP.
+
+**קבצים צפויים:**
+```
+app/(auth)/login/page.tsx
+app/layout.tsx
+lib/supabase/client.ts
+lib/supabase/server.ts
+lib/supabase/middleware.ts
+middleware.ts
+supabase/migrations/001_initial_schema.sql
+supabase/migrations/002_rls_policies.sql
+.env.local
+tailwind.config.ts
+```
+
+**משימות:**
+1. `npx create-next-app@latest` — TypeScript, Tailwind, App Router
+2. התקנת `@supabase/supabase-js`, `@supabase/ssr`
+3. יצירת Supabase project + migrations ראשוניות (users, companies)
+4. הגדרת SMS OTP ב-Supabase Auth
+5. מסך login — שדה טלפון + OTP
+6. Middleware — redirect לפי role (resident → dashboard, developer → projects)
+7. Layout בסיסי עם RTL support
+
+**Acceptance Criteria:**
+- [ ] דייר יכול להיכנס עם טלפון + SMS
+- [ ] Redirect אוטומטי לפי role
+- [ ] RLS policies בסיסיות פעילות
+- [ ] `.env.local` מוגדר עם Supabase keys
+
+**תלויות:** אין
+
+---
+
+### שלב 2 — פרויקטים ודיירים
+
+**מטרה:** CRUD מלא ליזם — יצירת פרויקטים, בניינים, הוספת דיירים.
+
+**קבצים צפויים:**
+```
+app/(developer)/projects/page.tsx
+app/(developer)/projects/[id]/page.tsx
+app/(developer)/projects/new/page.tsx
+app/(developer)/residents/page.tsx
+components/developer/ProjectForm.tsx
+components/developer/BuildingTable.tsx
+components/developer/ResidentForm.tsx
+supabase/migrations/003_projects_buildings_residents.sql
+lib/actions/projects.ts
+lib/actions/residents.ts
+```
+
+**משימות:**
+1. Migrations: projects, buildings, residents, apartments_future
+2. RLS policies ליזם (company_id filter)
+3. מסך רשימת פרויקטים + יצירת פרויקט חדש
+4. מסך פרויקט בודד — בניינים, דיירים, סטטיסטיקות
+5. הוספת דייר (טלפון, דירה, בניין) → יצירת user + resident
+6. הגדרת apartments_future לכל דייר (מ"ר, חדרים, מרפסת...)
+7. Sidebar navigation לפanel יזם
+
+**Acceptance Criteria:**
+- [ ] יזם יכול ליצור פרויקט עם בניינים
+- [ ] יזם יכול להוסיף דיירים עם פרטי דירה
+- [ ] דייר חדש נוצר עם role=resident ו-project_id
+- [ ] RLS מונע גישה לפרויקטים של חברות אחרות
+
+**תלויות:** שלב 1
+
+---
+
+### שלב 3 — דשבורד דייר בסיסי
+
+**מטרה:** דשבורד אישי לדייר עם סטטוס, יתרונות, timeline, progress bar.
+
+**קבצים צפויים:**
+```
+app/(resident)/dashboard/page.tsx
+app/(resident)/layout.tsx
+components/resident/DashboardHero.tsx
+components/resident/BenefitsCard.tsx
+components/resident/SignatureProgress.tsx
+components/resident/ProjectTimeline.tsx
+components/resident/StatusBadge.tsx
+lib/queries/resident-dashboard.ts
+```
+
+**משימות:**
+1. Layout דייר — navigation תחתון (דשבורד, דירה, מסמכים, חתימה)
+2. DashboardHero — placeholder ל-3D (יוחלף בשלב 7)
+3. BenefitsCard — "מה אתה מקבל" (מ"ר, חדרים, מרפסת, ממ"ד, חניה)
+4. SignatureProgress — progress bar אחוז חתימות בפרויקט
+5. StatusBadge — סטטוס אישי (חתום / ממתין)
+6. ProjectTimeline — ציר זמן שלבי פרויקט
+7. CTA "חתום עכשיו" → navigate to sign page
+8. SSR לטעינה מהירה
+
+**Acceptance Criteria:**
+- [ ] דייר רואה דשבורד מותאם אישית עם שמו
+- [ ] מוצגים יתרונות השדרוג מה-DB
+- [ ] Progress bar מציג אחוז חתימות נכון
+- [ ] Timeline מציג שלב נוכחי
+- [ ] CTA מוביל למסך חתימה
+
+**תלויות:** שלב 2
+
+---
+
+### שלב 4 — מסמכים
+
+**מטרה:** העלאת מסמכים (יזם), צפייה ב-PDF (דייר), הסברים פשוטים.
+
+**קבצים צפויים:**
+```
+app/(resident)/documents/page.tsx
+app/(developer)/documents/page.tsx
+components/shared/DocumentList.tsx
+components/shared/PdfViewer.tsx
+components/developer/DocumentUpload.tsx
+supabase/migrations/004_documents.sql
+lib/actions/documents.ts
+lib/storage/upload.ts
+```
+
+**משימות:**
+1. Migration: documents table
+2. Supabase Storage bucket `documents`
+3. Upload component ליזם (PDF, drag & drop)
+4. DocumentList — cards עם title, type, description
+5. PdfViewer — inline viewer (react-pdf או iframe)
+6. הסבר פשוט לכל מסמך (description field)
+7. Signed URLs עם expiry ל-PDF
+
+**Acceptance Criteria:**
+- [ ] יזם יכול להעלות PDF לפרויקט
+- [ ] דייר רואה רשימת מסמכים עם הסברים
+- [ ] דייר יכול לצפות ב-PDF inline
+- [ ] קבצים מאובטחים (signed URLs)
+
+**תלויות:** שלב 2
+
+---
+
+### שלב 5 — חתימה דיגיטלית
+
+**מטרה:** מערכת חתימה — canvas, אישור תנאים, שמירה, audit trail.
+
+**קבצים צפויים:**
+```
+app/(resident)/sign/page.tsx
+components/resident/SignatureCanvas.tsx
+components/resident/AgreementViewer.tsx
+components/resident/SignConfirmation.tsx
+supabase/migrations/005_signatures.sql
+lib/actions/signatures.ts
+lib/utils/signature-hash.ts
+app/api/signatures/route.ts
+```
+
+**משימות:**
+1. Migration: signatures table
+2. AgreementViewer — הצגת חוזה (PDF scrollable)
+3. SignatureCanvas — canvas לציור חתימה (signature_pad)
+4. Checkbox "קראתי ואני מאשר"
+5. שמירה: signature_data (base64), signed_at, ip_address
+6. עדכון residents.signed = true
+7. Event log — INSERT to events
+8. Redirect + הודעת הצלחה
+
+**Acceptance Criteria:**
+- [ ] דייר רואה את ההסכם ויכול לגלול
+- [ ] דייר יכול לחתום על canvas
+- [ ] חתימה נשמרת עם timestamp ו-IP
+- [ ] סטטוס דייר מתעדכן ל"חתום"
+- [ ] Event נרשם ב-audit log
+
+**תלויות:** שלב 4
+
+---
+
+### שלב 6 — אחוזי חתימות
+
+**מטרה:** חישוב אוטומטי של אחוז חתימות, progress bar, triggers.
+
+**קבצים צפויים:**
+```
+supabase/migrations/006_signature_percentage_trigger.sql
+lib/utils/signature-stats.ts
+components/shared/SignatureProgressBar.tsx
+```
+
+**משימות:**
+1. Database trigger: `update_signature_percentage` על residents.signed
+2. Function: `calculate_signature_percentage(project_id)` → float
+3. עדכון progress bar בדשבורד דייר (realtime)
+4. עדכון progress bar בפanel יזם
+5. (אופציונלי) Supabase Realtime subscription לעדכון live
+
+**Acceptance Criteria:**
+- [ ] אחוז חתימות מתעדכן אוטומטית אחרי כל חתימה
+- [ ] Progress bar בדשבורד דייר מציג ערך נכון
+- [ ] Progress bar בפanel יזם מציג ערך נכון
+- [ ] Trigger עובד גם על INSERT וגם על UPDATE
+
+**תלויות:** שלב 5
+
+---
+
+### שלב 7 — תלת-ממד
+
+**מטרה:** Viewer תלת-ממדי של דירה עתידית — סיבוב, זום, פירוט חדרים.
+
+**קבצים צפויים:**
+```
+app/(resident)/apartment/page.tsx
+components/three/ApartmentViewer.tsx
+components/three/ModelLoader.tsx
+components/three/RoomDetails.tsx
+components/three/Controls.tsx
+lib/three/model-cache.ts
+```
+
+**משימות:**
+1. התקנת `@react-three/fiber`, `@react-three/drei`, `three`
+2. ApartmentViewer — Canvas full-screen עם מודל GLB/GLTF
+3. Controls — OrbitControls (סיבוב, zoom, pan)
+4. ModelLoader — lazy loading + Suspense + loading skeleton
+5. Draco compression support
+6. RoomDetails panel — פירוט חדרים מה-DB
+7. DashboardHero — החלפת placeholder ב-preview קטן
+8. Upload מודל 3D בפanel יזם (Storage bucket `models-3d`)
+
+**Acceptance Criteria:**
+- [ ] דייר רואה מודל 3D של דירתו העתידית
+- [ ] ניתן לסובב, לזoom ולעשות pan
+- [ ] Panel צד מציג פירוט חדרים ושדרוגים
+- [ ] מודל נטען עם lazy loading (< 3s)
+- [ ] יזם יכול להעלות מודל GLB לדייר
+
+**תלויות:** שלב 3
+
+---
+
+### שלב 8 — פרויקטים קודמים
+
+**מטרה:** גaleria Before/After של פרויקטים שהסתיימו — הוכחת ביצוע.
+
+**קבצים צפויים:**
+```
+app/(resident)/completed-projects/page.tsx
+components/resident/BeforeAfterGallery.tsx
+components/resident/CompletedProjectCard.tsx
+components/resident/BeforeAfterSlider.tsx
+supabase/migrations/007_completed_projects.sql
+```
+
+**משימות:**
+1. Migration: completed_projects table (project info, before/after images, duration, category)
+2. BeforeAfterSlider — slider אינטראקטивי Before/After
+3. CompletedProjectCard — כרטיס פרויקט (שם, קטגוריה, זמן ביצוע)
+4. BeforeAfterGallery — grid של פרויקטים
+5. פילטר לפי קטגוריה
+6. Upload before/after images בפanel יזם (Storage bucket `before-after`)
+7. קישור מדשבורד דייר
+
+**Acceptance Criteria:**
+- [ ] דייר רואה גaleria של פרויקטים שהסתיימו
+- [ ] Before/After slider עובד
+- [ ] מוצג מידע על זמן ביצוע ותוצאה
+- [ ] ניתן לסנן לפי קטגוריה
+
+**תלויות:** שלב 2
+
+---
+
+### שלב 9 — מיילים והתראות
+
+**מטרה:** 4 תבניות מייל (Resend), triggers אוטומטיים.
+
+**קבצים צפויים:**
+```
+emails/invite-resident.tsx
+emails/project-update.tsx
+emails/signature-request.tsx
+emails/signature-confirmed.tsx
+lib/email/send.ts
+lib/email/triggers.ts
+app/api/webhooks/resend/route.ts
+supabase/functions/send-email/index.ts
+```
+
+**משימות:**
+1. התקנת `resend`, `@react-email/components`
+2. 4 תבניות React Email (עברית, RTL, dark theme)
+3. Trigger: יצירת דייר → invite email
+4. Trigger: שינוי progress_stage → update email לכל דיירי הפרויקט
+5. Trigger: מסמך חדש type=agreement → signature request email
+6. Trigger: חתימה → confirmation email לדייר + יזם
+7. Edge Function / API route לשליחה
+
+**Acceptance Criteria:**
+- [ ] דייר חדש מקבל מייל הזמנה
+- [ ] שינוי שלב שולח מייל לכל דיירי הפרויקט
+- [ ] מסמך הסכם חדש שולח בקשת חתימה
+- [ ] חתימה שולחת אישור לדייר וליזם
+- [ ] מיילים בעברית RTL עם עיצוב מותאם
+
+**תלויות:** שלב 2, שלב 5
+
+---
+
+### שלב 10 — UX Polish
+
+**מטרה:** עיצוב כהה יוקרתי, RTL מלא, אופטימיזציית ביצועים, responsive.
+
+**קבצים צפויים:**
+```
+app/globals.css
+tailwind.config.ts (theme extension)
+components/ui/ (shared components)
+lib/animations.ts
+```
+
+**משימות:**
+1. Theme כהה — CSS variables, Tailwind config
+2. Typography — Heebo + Rubik fonts
+3. Glassmorphism cards
+4. Framer Motion — page transitions, card animations
+5. RTL polish — כל הממשק
+6. Responsive — mobile-first (דיירים משתמשים בטלפון)
+7. Loading skeletons
+8. Error boundaries
+9. Performance — Lighthouse audit, image optimization
+10. Accessibility — aria labels, keyboard navigation
+
+**Acceptance Criteria:**
+- [ ] עיצוב כהה יוקרתי עקבי בכל המסכים
+- [ ] RTL מלא ללא בעיות layout
+- [ ] Mobile responsive — כל המסכים
+- [ ] Lighthouse Performance > 85
+- [ ] אנימציות חלקות ללא jank
+
+**תלויות:** כל השלבים הקודמים
+
+---
+
+## 7. זרימות משתמש (User Flows)
+
+### זרימת כניסת דייר
+
+```mermaid
+flowchart TD
+    Start([דייר מקבל SMS/מייל]) --> OpenLink[פותח קישור למערכת]
+    OpenLink --> LoginPage[מסך התחברות]
+    LoginPage --> EnterPhone[מזין מספר טלפון]
+    EnterPhone --> SendOTP[שליחת קוד SMS]
+    SendOTP --> EnterOTP[מזין קוד OTP]
+    EnterOTP --> ValidateOTP{קוד תקין?}
+    ValidateOTP -->|לא| EnterOTP
+    ValidateOTP -->|כן| Dashboard[דשבורד אישי]
+```
+
+### מסלול דייר — מצפייה לחתימה
+
+```mermaid
+flowchart TD
+    Dashboard[דשבורד] --> View3D[צפייה בדירה 3D]
+    Dashboard --> ViewBenefits[מה אתה מקבל]
+    Dashboard --> ViewProgress[אחוז חתימות]
+    Dashboard --> ViewDocs[מסמכים]
+    Dashboard --> ViewTimeline[ציר זמן]
+    View3D --> Back1[חזרה לדשבורד]
+    ViewDocs --> ReadPDF[קריאת PDF]
+    ReadPDF --> Back2[חזרה לדשבורד]
+    Dashboard --> SignCTA[לחיצה: חתום עכשיו]
+    SignCTA --> SignPage[מסך חתימה]
+    SignPage --> ReadAgreement[קריאת הסכם]
+    ReadAgreement --> DrawSign[ציור חתימה]
+    DrawSign --> Confirm[אישור תנאים + חתימה]
+    Confirm --> Success[חתימה הושלמה]
+    Success --> UpdatedDashboard[דשבורד — סטטוס: חתום]
+```
+
+### זרימת חתימה — Sequence Diagram
+
+```mermaid
+sequenceDiagram
+    participant R as Resident
+    participant FE as Frontend
+    participant API as API Route
+    participant DB as Supabase DB
+    participant Email as Resend
+
+    R->>FE: לוחץ "חתום עכשיו"
+    FE->>DB: Fetch agreement document
+    DB-->>FE: Document + resident data
+    FE-->>R: מציג הסכם + canvas
+    R->>FE: קורא, חותם, מאשר
+    FE->>API: POST /api/signatures
+    API->>DB: INSERT signatures
+    API->>DB: UPDATE residents SET signed=true
+    DB->>DB: Trigger: update signature_percentage
+    DB->>DB: Trigger: log event
+    API->>Email: Send confirmation email
+    Email-->>R: מייל אישור
+    Email-->>API: Notify developer
+    API-->>FE: Success response
+    FE-->>R: "החתימה הושלמה בהצלחה"
+```
+
+### זרימת יזם
+
+```mermaid
+flowchart TD
+    DevLogin[התחברות יזם] --> DevDashboard[דשבורד יזם]
+    DevDashboard --> CreateProject[יצירת פרויקט חדש]
+    CreateProject --> AddBuildings[הוספת בניינים]
+    AddBuildings --> AddResidents[הוספת דיירים]
+    AddResidents --> AutoInvite[שליחת הזמנה אוטומטית]
+    DevDashboard --> UploadDocs[העלאת מסמכים]
+    DevDashboard --> Upload3D[העלאת מודלים 3D]
+    DevDashboard --> UpdateStage[עדכון שלב פרויקט]
+    UpdateStage --> NotifyResidents[שליחת עדכון לדיירים]
+    DevDashboard --> TrackSigs[מעקב חתימות]
+    TrackSigs --> ViewStats[סטטיסטיקות פרויקט]
+```
+
+### זרימת אדמין
+
+```mermaid
+flowchart TD
+    AdminLogin[התחברות אדמין] --> AdminPanel[פanel מערכת]
+    AdminPanel --> ManageCompanies[ניהול חברות]
+    AdminPanel --> ManagePermissions[ניהול הרשאות]
+    AdminPanel --> ViewAnalytics[אנליטיקות מערכת]
+    ViewAnalytics --> ProjectStats[סטטיסטיקות פרויקטים]
+    ViewAnalytics --> SignatureStats[סטטיסטיקות חתימות]
+    ViewAnalytics --> UserStats[סטטיסטיקות משתמשים]
+```
+
+---
+
+## 8. אינטגרציות
+
+### SMS OTP — התחברות
+
+| פרמטר | ערך |
+|-------|-----|
+| **Provider** | Supabase Auth + Twilio / MessageBird / ספק ישראלי (019, Inforu) |
+| **Flow** | phone → OTP 6 digits → verify → session |
+| **Rate limit** | 3 attempts / 5 min |
+| **Session** | JWT via Supabase, refresh token |
+
+### חתימה דיגיטלית
+
+| אפשרות | יתרונות | חסרונות |
+|--------|---------|---------|
+| **פנימי (Canvas + Hash)** | שליטה מלאה, ללא עלות, audit trail | פחות "משפטי" |
+| **DocuSign / HelloSign** | תוקף משפטי גבוה | עלות, תלות חיצונית |
+
+**החלטה:** MVP — פתרון פנימי (canvas + SHA-256 hash + IP + timestamp). Phase 2 — אינטegration עם DocuSign.
+
+### Supabase Storage
+
+| Bucket | פורמט | Max Size | CDN |
+|--------|-------|----------|-----|
+| `documents` | PDF | 10MB | Signed URLs |
+| `models-3d` | GLB, GLTF | 50MB | Public CDN |
+| `before-after` | JPG, PNG, WebP | 5MB | Public CDN |
+| `signatures` | PNG (base64) | 1MB | Private |
+
+### Three.js — תלת-ממד
+
+| ספרייה | שימוש |
+|--------|-------|
+| `three` | Core 3D engine |
+| `@react-three/fiber` | React renderer |
+| `@react-three/drei` | OrbitControls, Environment, Html |
+| `draco3d` | Geometry compression |
+
+**אופטימיזציה:**
+- Lazy load עם `dynamic()` + Suspense
+- Draco compression למודלים
+- LOD (Level of Detail) למודלים גדולים
+- Preload ב-background אחרי dashboard load
+
+### Resend — Email
+
+| פרמטר | ערך |
+|-------|-----|
+| **SDK** | `resend` npm package |
+| **Templates** | React Email components |
+| **From** | `noreply@yourdomain.com` |
+| **Domain** | Verified domain in Resend dashboard |
+
+---
+
+## 9. מיילים (Resend)
+
+### תבניות מייל
+
+| # | שם | טריגר | נמען | סוג | תוכן |
+|---|-----|-------|------|-----|------|
+| 1 | **הזמנת דייר** | יצירת user + resident | דייר | transactional | ברוכים הבאים + קישור כניסה + הסבר קצר |
+| 2 | **עדכון פרויקט** | שינוי progress_stage | כל דיירי הפרויקט | notification | שלב חדש + תיאור + קישור לדשבורד |
+| 3 | **בקשת חתימה** | upload document type=agreement | דייר ספצificי | transactional | "יש לך מסמך לחתימה" + קישור ישיר למסך חתימה |
+| 4 | **אישור חתימה** | INSERT to signatures | דייר + יזם | transactional | "החתימה הושלמה" + פרטים + timestamp |
+
+### מבנה תבנית (React Email)
+
+```
+emails/
+├── components/
+│   ├── EmailLayout.tsx      (wrapper — logo, footer, RTL)
+│   ├── EmailButton.tsx      (CTA button)
+│   └── EmailHeader.tsx      (header with project name)
+├── invite-resident.tsx
+├── project-update.tsx
+├── signature-request.tsx
+└── signature-confirmed.tsx
+```
+
+### דוגמת trigger
+
+```typescript
+// lib/email/triggers.ts
+export async function onResidentCreated(resident: Resident) {
+  await sendEmail({
+    to: resident.phone, // or email if available
+    template: 'invite-resident',
+    data: {
+      residentName: resident.name,
+      projectName: resident.project.name,
+      loginUrl: `${APP_URL}/login`,
+    },
+  });
+  await logEvent(resident.project_id, 'invite', `Invited ${resident.phone}`);
+}
+```
+
+---
+
+## 10. שיקולים טכניים
+
+### אבטחה
+
+| נושא | פתרון |
+|------|-------|
+| **RLS** | Row Level Security על כל טבלה — הפרדה לפי project_id + company_id |
+| **Multi-tenant** | `company_id` בכל טבלה, RLS filter |
+| **מסמכים** | Signed URLs עם expiry (1 שעה), bucket private |
+| **חתימות** | SHA-256 hash, IP, timestamp, immutable record |
+| **Auth** | Supabase JWT, httpOnly cookies, CSRF protection |
+| **Rate limiting** | OTP: 3/5min, API routes: 100/min |
+
+### ביצועים
+
+| נושא | פתרון |
+|------|-------|
+| **Dashboard load** | SSR + prefetch, < 2s TTFB |
+| **3D models** | Lazy load, Draco, CDN, < 3s load |
+| **PDF viewer** | Streaming, progressive load |
+| **Images** | Next.js Image optimization, WebP |
+| **Caching** | Vercel Edge Cache, stale-while-revalidate |
+| **Concurrent users** | Supabase connection pooling, Vercel serverless scale |
+
+### Audit & Logging
+
+- **`events` table** — כל פעולה משמעותית נרשמת
+- **Event types:** `signature`, `stage_change`, `document_upload`, `invite`, `login`, `view_document`
+- **Metadata:** JSONB עם context (IP, user agent, document_id...)
+- **Retention:** לפחות 7 שנים (דרישה משפטית)
+
+### Scalability
+
+- **Supabase:** Pro plan — 500 concurrent connections
+- **Vercel:** Serverless auto-scale
+- **Storage:** CDN for 3D models and images
+- **Email:** Resend — 100 emails/day free, scale as needed
+
+---
+
+## 11. הוראות שימוש במערכת
+
+### לדייר (Resident)
+
+#### כניסה ראשונה
+1. מקבל **SMS** או **מייל** מהיזם עם קישור למערכת
+2. נכנס לקישור → מגיע למסך התחברות
+3. מזין את **מספר הטלפון** שלו
+4. מקבל **קוד SMS** (6 ספרות) → מזין
+5. נכנס ל**דשבורד האישי**
+
+#### שימוש שוטף
+1. **דשבורד** — רואה סיכום: דירה עתידית, יתרונות, אחוז חתימות, סטטוס
+2. **דירה עתידית** — צופה במודל 3D, מסתובב, רואה פירוט חדרים
+3. **מסמכים** — קורא מסמכים עם הסברים פשוטים
+4. **חתימה** — קורא הסכם, חותם, מאשר → סטטוס מתעדכן
+5. **פרויקטים קודמים** — רואה Before/After של פרויקטים שהסתיימו
+
+#### טיפים לדייר
+- המערכת מותאמת לטלפון — אפשר להשתמש מהנייד
+- אחוז החתימות מראה כמה דיירים כבר חתמו — לא לחץ, זה שקוף
+- אפשר לחזור ולצפות בדירה 3D כמה פעמים שרוצים
+- אחרי חתימה — מקבלים מייל אישור
+
+---
+
+### ליזם / מנהל פרויקט (Developer)
+
+#### הגדרת פרויקט חדש
+1. **התחברות** לפanel הניהול (phone + OTP)
+2. **יצירת פרויקט** — שם, תיאור, שלב ראשוני
+3. **הוספת בניינים** — כתובת, מספר קומות
+4. **הוספת דיירים** — טלפון, מספר דירה, בניין
+   - המערכת שולחת **הזמנה אוטומטית** (SMS + מייל)
+5. **הגדרת דירות עתידיות** — מ"ר, חדרים, מרפסת, ממ"ד, חניה
+6. **העלאת מודל 3D** — קובץ GLB/GLTF לכל דייר
+
+#### ניהול שוטף
+1. **העלאת מסמכים** — PDF (הסכם, תוכניות, מידע)
+2. **עדכון שלב** — שינוי progress_stage → מייל אוטומטי לכל דיירים
+3. **מעקב חתימות** — רואה מי חתם, מי לא, אחוז כולל
+4. **שליחת עדכונים** — הודעות לדיירים
+5. **פרויקטים קודמים** — העלאת Before/After
+
+#### טיפים ליזם
+- הוסף דיירים **לפני** שמעלים מסמכים — כך הם מקבלים הזמנה
+- העלה מודל 3D **לפני** שליחת הזמנה — חוויה מלאה מהרגע הראשון
+- עקוב אחר אחוז החתימות — כשמגיעים ל-80%+, אפשר לקדם שלב
+- השתמש ב-timeline כדי לשמור על שקיפות
+
+---
+
+### לאדמין מערכת (Admin)
+
+#### ניהול חברות (SaaS)
+1. **התחברות** לפanel אדמין
+2. **יצירת חברה** — שם, לוגו
+3. **הקצאת יזם** — קישור user ל-company_id
+4. **ניהול הרשאות** — שינוי roles
+
+#### אנליטיקות
+1. **סקירה כללית** — מספר פרויקטים, דיירים, חתימות
+2. **לפי חברה** — breakdown per tenant
+3. **שיעור חתימות** — ממוצע, trends
+4. **פעילות** — logins, document views, signatures over time
+
+---
+
+## 12. משתני סביבה
+
+### `.env.local` (Development)
+
+```env
+# Supabase
+NEXT_PUBLIC_SUPABASE_URL=https://xxxxx.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIs...
+SUPABASE_SERVICE_ROLE_KEY=eyJhbGciOiJIUzI1NiIs...
+
+# Resend
+RESEND_API_KEY=re_xxxxxxxxxx
+RESEND_FROM_EMAIL=noreply@yourdomain.com
+
+# App
+NEXT_PUBLIC_APP_URL=http://localhost:3000
+
+# SMS (if not using Supabase built-in)
+SMS_PROVIDER=twilio
+TWILIO_ACCOUNT_SID=ACxxxxxxxx
+TWILIO_AUTH_TOKEN=xxxxxxxx
+TWILIO_PHONE_NUMBER=+972xxxxxxxx
+```
+
+### Vercel Environment Variables (Production)
+
+| Variable | Environment | Description |
+|----------|-------------|-------------|
+| `NEXT_PUBLIC_SUPABASE_URL` | All | Supabase project URL |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | All | Public anon key |
+| `SUPABASE_SERVICE_ROLE_KEY` | Production, Preview | Service role (server only) |
+| `RESEND_API_KEY` | Production, Preview | Resend API key |
+| `RESEND_FROM_EMAIL` | Production | Verified sender |
+| `NEXT_PUBLIC_APP_URL` | Production | `https://yourdomain.com` |
+
+---
+
+## 13. Deployment (Vercel)
+
+### Setup
+
+1. **Repository** — GitHub repo connected to Vercel
+2. **Framework** — Next.js (auto-detected)
+3. **Build command** — `next build` (default)
+4. **Output** — `.next` (default)
+
+### Environments
+
+| Environment | Branch | URL | Purpose |
+|-------------|--------|-----|---------|
+| **Production** | `main` | `yourdomain.com` | Live system |
+| **Preview** | PR branches | `pr-xxx.vercel.app` | Review |
+| **Development** | local | `localhost:3000` | Dev |
+
+### Supabase
+
+- **Production project** — linked to Vercel production
+- **Staging project** (optional) — linked to preview deployments
+- **Migrations** — run via Supabase CLI or dashboard
+
+### Checklist לפני Production
+
+- [ ] Domain verified in Resend
+- [ ] Supabase RLS policies tested
+- [ ] Environment variables set in Vercel
+- [ ] SMS provider configured for production
+- [ ] SSL/HTTPS active (automatic via Vercel)
+- [ ] Error monitoring (Sentry — optional)
+
+---
+
+## 14. Roadmap עתידי (Post-MVP)
+
+### Phase 2 — SaaS & Scale
+
+| פיצ'ר | תיאור | עדיפות |
+|-------|-------|--------|
+| **Billing** | Stripe integration, plans per company | גבוהה |
+| **Multi-language** | English + Arabic support | בינונית |
+| **Push notifications** | Web push + mobile | בינונית |
+| **DocuSign integration** | חתימה משפטית מלאה | גבוהה |
+
+### Phase 3 — Intelligence & Engagement
+
+| פיצ'ר | תיאור | עדיפות |
+|-------|-------|--------|
+| **AI Chatbot** | שאלות ותשובות לדיירים על הפרויקט | בינונית |
+| **CRM Integration** | Salesforce / HubSpot sync | נמוכה |
+| **Analytics dashboard** | BI מתקדם, charts, exports | בינונית |
+| **Gamification** | "X neighbors signed today" — social proof | נמוכה |
+
+### Phase 4 — Platform
+
+| פיצ'ר | תיאור | עדיפות |
+|-------|-------|--------|
+| **Mobile app** | React Native / PWA | בינונית |
+| **White-label** | Custom branding per company | גבוהה |
+| **API public** | Webhook + REST API for integrations | נמוכה |
+| **VR support** | Virtual reality apartment tours | נמוכה |
+
+---
+
+## נספח: Checklist לפני התחלת פיתוח
+
+- [ ] Supabase project created
+- [ ] Vercel account connected
+- [ ] Resend account + domain verified
+- [ ] SMS provider account (Twilio / other)
+- [ ] GitHub repository created
+- [ ] `.env.local` configured locally
+- [ ] Design assets ready (logo, sample 3D model, sample PDF)
+- [ ] Domain purchased (optional for MVP)
+
+---
+
+*מסמך זה נוצר כחלק מתכנון פרויקט renewal — מערכת פינוי-בינוי.*
+*עודכן לאחרונה: יוני 2026*
