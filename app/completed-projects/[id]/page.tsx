@@ -1,19 +1,18 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ProjectDetails } from "@/components/resident/ProjectDetails";
-import { mockCompletedProjects } from "@/lib/mock/data";
+import { getCompletedProjects } from "@/lib/data/queries";
 
 type ProjectPageProps = {
   params: Promise<{ id: string }>;
 };
 
-export function generateStaticParams() {
-  return mockCompletedProjects.map((project) => ({ id: project.id }));
-}
+export const dynamic = "force-dynamic";
 
 export default async function CompletedProjectPage({ params }: ProjectPageProps) {
   const { id } = await params;
-  const project = mockCompletedProjects.find((item) => item.id === id);
+  const projects = await getCompletedProjects();
+  const project = projects.find((item) => item.id === id);
 
   if (!project) {
     notFound();
@@ -22,7 +21,7 @@ export default async function CompletedProjectPage({ params }: ProjectPageProps)
   return (
     // The representative apartment's 3D tour reads ?tour=1 (useSearchParams).
     <Suspense fallback={null}>
-      <ProjectDetails project={project} otherProjects={mockCompletedProjects.filter((item) => item.id !== id)} />
+      <ProjectDetails project={project} otherProjects={projects.filter((item) => item.id !== id)} />
     </Suspense>
   );
 }

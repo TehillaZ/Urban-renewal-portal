@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/Button";
 import { FilterChips } from "@/components/ui/FilterChips";
 import { Modal } from "@/components/ui/Modal";
 import { Toast, useToast } from "@/components/ui/Toast";
-import { mockBuildings, mockResidentsTable } from "@/lib/mock/data";
+import { addResident, setResidentSigned } from "@/lib/data/actions";
+import type { ResidentRow } from "@/lib/mock/data";
 import { useMockSession } from "@/lib/mock/session";
 
 type StatusFilter = "all" | "signed" | "pending";
@@ -18,21 +19,41 @@ const statusOptions: { value: StatusFilter; label: string }[] = [
   { value: "pending", label: "ממתינים" },
 ];
 
+type BuildingOption = { id: string; address: string };
+
 type ResidentDirectoryProps = {
+  residents: ResidentRow[];
+  buildings: BuildingOption[];
   initialBuilding?: string;
 };
 
-// Searchable resident list with local-state add/edit. UI-6: back with Supabase residents + users.
-export function ResidentDirectory({ initialBuilding = "all" }: ResidentDirectoryProps) {
+// Searchable resident list. Adds/edits go through server actions (Supabase) and update the list optimistically.
+export function ResidentDirectory({ residents, buildings, initialBuilding = "all" }: ResidentDirectoryProps) {
   const { variant } = useMockSession();
   const isEmpty = variant === "empty";
 
   // Remount when the dev-toolbar "empty" state flips, so the list resets.
-  return <DirectoryContent key={isEmpty ? "empty" : "seeded"} initialBuilding={initialBuilding} isEmpty={isEmpty} />;
+  return (
+    <DirectoryContent
+      key={isEmpty ? "empty" : "seeded"}
+      initialResidents={isEmpty ? [] : residents}
+      buildings={buildings}
+      initialBuilding={initialBuilding}
+    />
+  );
 }
 
-function DirectoryContent({ initialBuilding, isEmpty }: { initialBuilding: string; isEmpty: boolean }) {
-  const [residents, setResidents] = useState<ResidentTableRow[]>(isEmpty ? [] : mockResidentsTable);
+function DirectoryContent({
+  initialResidents,
+  buildings,
+  initialBuilding,
+}: {
+  initialResidents: ResidentRow[];
+  buildings: BuildingOption[];
+  initialBuilding: string;
+}) {
+  const [residents, setResidents] = useState<ResidentTableRow[]>(initialResidents);
+  const [isSaving, setIsSaving] = useState(false);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<StatusFilter>("all");
   const [building, setBuilding] = useState(initialBuilding);
@@ -49,25 +70,38 @@ function DirectoryContent({ initialBuilding, isEmpty }: { initialBuilding: strin
   });
   const signedCount = residents.filter((resident) => resident.signed).length;
 
-  function handleAddResident(event: FormEvent<HTMLFormElement>) {
+  async function handleAddResident(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     const formData = new FormData(event.currentTarget);
-    const resident: ResidentTableRow = {
-      name: String(formData.get("name") ?? "").trim(),
-      phone: String(formData.get("phone") ?? "").trim(),
+    setIsSaving(true);
+    const result = await addResident({
+      name: String(formData.get("name") ?? ""),
+      phone: String(formData.get("phone") ?? ""),
       building: String(formData.get("building") ?? ""),
-      apt: String(formData.get("apt") ?? "").trim(),
+      apt: String(formData.get("apt") ?? ""),
       signed: false,
-    };
+    });
+    setIsSaving(false);
 
-    setResidents((current) => [resident, ...current]);
+    if (!result.ok) {
+      showToast(result.error);
+      return;
+    }
+    setResidents((current) => [result.resident, ...current]);
     setIsModalOpen(false);
-    showToast(`${resident.name} נוסף/ה — נשלחה הזמנה ב-SMS ובמייל`);
+    showToast(`${result.resident.name} נוסף/ה — נשלחה הזמנה ב-SMS ובמייל`);
   }
 
-  function handleToggleSigned(target: ResidentTableRow) {
-    setResidents((current) => current.map((resident) => (resident === target ? { ...resident, signed: !resident.signed } : resident)));
+  async function handleToggleSigned(target: ResidentTableRow) {
+    const signed = !target.signed;
+    setResidents((current) => current.map((resident) => (resident === target ? { ...resident, signed } : resident)));
+    const result = await setResidentSigned(target.phone, signed);
+    if (!result.ok) {
+      // Roll back the optimistic update.
+      setResidents((current) => current.map((resident) => (resident.phone === target.phone ? { ...resident, signed: target.signed } : resident)));
+      showToast(result.error);
+    }
   }
 
   return (
@@ -83,7 +117,7 @@ function DirectoryContent({ initialBuilding, isEmpty }: { initialBuilding: strin
         />
         <select className="field" aria-label="סינון לפי בניין" value={building} onChange={(event) => setBuilding(event.target.value)}>
           <option value="all">כל הבניינים</option>
-          {mockBuildings.map((item) => (
+          {buildings.map((item) => (
             <option key={item.id} value={item.address}>
               {item.address}
             </option>
@@ -130,7 +164,9 @@ function DirectoryContent({ initialBuilding, isEmpty }: { initialBuilding: strin
               <Button type="button" variant="ghost" onClick={() => setIsModalOpen(false)}>
                 ביטול
               </Button>
-              <Button type="submit">שמור ושלח הזמנה</Button>
+              <Button type="submit" disabled={isSaving}>
+                {isSaving ? "שומר..." : "שמור ושלח הזמנה"}
+              </Button>
             </>
           }
         >
@@ -145,8 +181,8 @@ function DirectoryContent({ initialBuilding, isEmpty }: { initialBuilding: strin
           <div className="grid two-col" style={{ gap: 12 }}>
             <label className="field-label">
               בניין
-              <select className="field" name="building" defaultValue={building === "all" ? mockBuildings[0].address : building}>
-                {mockBuildings.map((item) => (
+              <select className="field" name="building" defaultValue={building === "all" ? buildings[0]?.address : building}>
+                {buildings.map((item) => (
                   <option key={item.id} value={item.address}>
                     {item.address}
                   </option>

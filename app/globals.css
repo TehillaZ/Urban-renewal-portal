@@ -2412,3 +2412,81 @@ th {
     gap: 32px;
   }
 }
+
+/* ---------- Live data (Supabase) ---------- */
+
+.activity-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.activity-list li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid var(--border);
+  padding: 10px 0;
+}
+
+.activity-list li:last-child {
+  border-bottom: 0;
+}
+
+.activity-list time {
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.activity-icon {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border-radius: 999px;
+  background: rgba(201, 169, 98, 0.12);
+  color: var(--accent-gold);
+  font-weight: 700;
+}
+
+.activity-icon.signature {
+  background: rgba(74, 222, 128, 0.14);
+  color: var(--success);
+}
+
+.dev-source {
+  align-self: center;
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+
+.dev-source.mock {
+  background: rgba(160, 160, 168, 0.18);
+  color: var(--text-secondary);
+}
+
+.dev-source.supabase {
+  background: rgba(74, 222, 128, 0.16);
+  color: var(--success);
+}
+
+.dev-reset {
+  min-height: 34px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  padding: 4px 12px;
+  font-size: 0.8rem;
+}
+
+.dev-reset:hover {
+  border-color: var(--accent-gold);
+  color: var(--accent-gold);
+}

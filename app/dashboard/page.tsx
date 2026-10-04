@@ -1,129 +1,16 @@
-"use client";
+import { DashboardView } from "@/app/dashboard/DashboardView";
+import { getApartmentFuture, getCurrentResident, getDocuments, getProject } from "@/lib/data/queries";
 
-import Image from "next/image";
-import { LinkButton } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
-import { Badge } from "@/components/ui/Badge";
-import { ProgressBar } from "@/components/ui/ProgressBar";
-import { ProjectTimeline } from "@/components/resident/ProjectTimeline";
-import { ResidentLayout } from "@/components/resident/ResidentLayout";
-import { mockApartmentFuture, mockDocuments, mockProject } from "@/lib/mock/data";
-import { formatHebrewDate, useMockSession } from "@/lib/mock/session";
+// Always render with fresh data (signature % changes live).
+export const dynamic = "force-dynamic";
 
-export default function DashboardPage() {
-  const { resident, isSigned, variant } = useMockSession();
-  const apartment = mockApartmentFuture;
-  const documentCount = variant === "empty" ? 0 : mockDocuments.length;
+export default async function DashboardPage() {
+  const resident = await getCurrentResident();
+  const [project, apartment, documents] = await Promise.all([
+    getProject(resident.projectId),
+    getApartmentFuture(resident.id),
+    getDocuments(resident.projectId),
+  ]);
 
-  return (
-    <ResidentLayout active="dashboard">
-      <div style={{ display: "grid", gap: 24 }}>
-        <div>
-          <p className="muted" style={{ margin: 0 }}>
-            פרויקט: {mockProject.name} · {resident.building}, דירה {resident.apartmentNumber}
-          </p>
-          <h1 className="section-title" style={{ marginTop: 8 }}>
-            {isSigned ? `תודה, ${resident.name.split(" ")[0]}! ההסכם שלך חתום` : "רואים את הדירה העתידית לפני שחותמים"}
-          </h1>
-        </div>
-
-        <div className="grid two-col">
-          <Card interactive>
-            <div style={{ display: "grid", gap: 18, padding: 24 }}>
-              <div className="asset-preview">
-                <Image src={apartment.renderFallbackUrl} unoptimized={apartment.renderFallbackUrl.endsWith(".svg")} alt="הדמיה של הדירה העתידית" fill sizes="(max-width: 900px) 100vw, 50vw" priority />
-                <span className="asset-preview-tag">תלת-ממד</span>
-              </div>
-              <LinkButton href="/apartment" variant="secondary">
-                צפה בדירה המלאה ←
-              </LinkButton>
-            </div>
-          </Card>
-
-          <Card>
-            <div style={{ display: "grid", gap: 18, padding: 24 }}>
-              <h2 className="section-title">מה אתה מקבל</h2>
-              <div className="grid two-col benefits-grid">
-                <Benefit label="שטח דירה" value={`${apartment.sizeAfter} מ״ר`} detail={`+${apartment.sizeAfter - apartment.sizeBefore} מ״ר`} />
-                <Benefit label="חדרים" value={`${apartment.roomsAfter}`} detail={`+${apartment.roomsAfter - apartment.roomsBefore} חדר`} />
-                <Benefit label="מרפסת" value={`${apartment.balconySize} מ״ר`} detail="מרפסת שמש חדשה" />
-                <Benefit label="תוספות" value="ממ״ד וחניה" detail="כלול בתמורה" />
-              </div>
-            </div>
-          </Card>
-        </div>
-
-        <Card>
-          <div style={{ display: "grid", gap: 14, padding: 24 }}>
-            <h2 style={{ margin: 0 }}>התקדמות חתימות בפרויקט</h2>
-            <ProgressBar
-              value={mockProject.signaturePercentage}
-              label={`${mockProject.signaturePercentage}% (${mockProject.signedCount}/${mockProject.totalResidents} דיירים)`}
-            />
-          </div>
-        </Card>
-
-        <div className="grid three-col">
-          <Card>
-            <div className="quick-card">
-              <Badge tone={isSigned ? "success" : "warning"}>{isSigned ? "✓ חתמת" : "◷ ממתין לחתימה"}</Badge>
-              <h3>סטטוס אישי</h3>
-              <p className="muted">{isSigned ? `נחתם ב-${formatHebrewDate(resident.signedAt)}` : "ההסכם מוכן לחתימה דיגיטלית."}</p>
-            </div>
-          </Card>
-          <Card interactive>
-            <div className="quick-card">
-              <h3>{documentCount ? `${documentCount} מסמכים` : "אין מסמכים עדיין"}</h3>
-              <p className="muted">{documentCount ? "הסכם, תוכנית דירה ומידע כללי." : "היזם יעלה מסמכים בקרוב."}</p>
-              <LinkButton href="/documents" variant="secondary">
-                צפייה במסמכים
-              </LinkButton>
-            </div>
-          </Card>
-          <Card interactive className={isSigned ? "" : "cta-card"}>
-            <div className="quick-card">
-              <h3>{isSigned ? "אישור חתימה" : "חתום על ההסכם"}</h3>
-              <p className="muted">{isSigned ? "אפשר לצפות בפרטי החתימה בכל עת." : "כ-5 דקות · מהנייד או מהמחשב."}</p>
-              <LinkButton href="/sign" variant={isSigned ? "secondary" : "primary"}>
-                {isSigned ? "צפה באישור" : "חתום עכשיו ←"}
-              </LinkButton>
-            </div>
-          </Card>
-        </div>
-
-        <Card>
-          <div style={{ display: "grid", gap: 18, padding: 24 }}>
-            <h2 style={{ margin: 0 }}>ציר זמן פרויקט</h2>
-            <ProjectTimeline steps={mockProject.timeline} />
-          </div>
-        </Card>
-
-        <Card interactive>
-          <div className="row-between" style={{ padding: 22 }}>
-            <div>
-              <h3 style={{ margin: 0 }}>פרויקטים קודמים של החברה</h3>
-              <p className="muted" style={{ marginBottom: 0 }}>
-                ראו לפני ואחרי בפרויקטים שדקל בנייה כבר השלימה.
-              </p>
-            </div>
-            <LinkButton href="/completed-projects" variant="secondary">
-              לצפייה
-            </LinkButton>
-          </div>
-        </Card>
-      </div>
-    </ResidentLayout>
-  );
-}
-
-function Benefit({ label, value, detail }: { label: string; value: string; detail: string }) {
-  return (
-    <div className="card benefit" style={{ padding: 16 }}>
-      <p className="muted" style={{ margin: 0 }}>
-        {label}
-      </p>
-      <strong className="benefit-value">{value}</strong>
-      <span className="benefit-detail">{detail}</span>
-    </div>
-  );
+  return <DashboardView resident={resident} project={project} apartment={apartment} documentCount={documents.length} />;
 }
