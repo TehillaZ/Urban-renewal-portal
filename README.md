@@ -90,6 +90,7 @@ EMAIL_FROM="Renewal <login@your-domain.com>"   # optional; default onboarding@re
   80 login emails per day for the whole app (Resend free plan: 100/day, 3,000/month). Unregistered emails never get one.
 - Until a domain is verified in Resend, `onboarding@resend.dev` can only send to the email of the Resend account
   owner. To log in with any address, verify a domain in Resend (DNS records) and set `EMAIL_FROM` on it.
+  In `npm run dev`, if Resend refuses to send, the code (and link) is printed in the dev-server terminal instead.
 - Without `RESEND_API_KEY` the app falls back to Supabase's built-in email: link only (no code), a few emails per hour.
   The link needs Supabase → Authentication → **URL Configuration** → Redirect URLs `http://localhost:3000/**`
   (and your Vercel URL).

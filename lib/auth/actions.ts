@@ -94,10 +94,16 @@ async function sendOwnLoginEmail(email: string, origin: string): Promise<ActionR
   if (error || !data.properties) return { ok: false, error: "שליחת הקוד נכשלה. נסו שוב." };
 
   const { email_otp: code, hashed_token: tokenHash } = data.properties;
+  const link = `${origin}/auth/confirm?token_hash=${tokenHash}&type=email`;
   try {
-    await sendEmail({ to: email, ...loginCodeEmail({ code, link: `${origin}/auth/confirm?token_hash=${tokenHash}&type=email` }) });
+    await sendEmail({ to: email, ...loginCodeEmail({ code, link }) });
   } catch (sendError) {
     console.error(sendError);
+    // Local dev only: Resend's test sender reaches only the account owner, so print the code to log in as anyone.
+    if (process.env.NODE_ENV === "development") {
+      console.log(`\n[dev] Login code for ${email}: ${code}\n[dev] or open: ${link}\n`);
+      return { ok: true };
+    }
     return { ok: false, error: "שליחת המייל נכשלה. נסו שוב." };
   }
   return { ok: true };
