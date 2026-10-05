@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { AnimatedPage } from "@/components/ui/AnimatedPage";
+import { LogoutButton } from "@/components/ui/LogoutButton";
 
 export type SidebarNavItem = {
   href: string;
@@ -54,9 +55,7 @@ export function SidebarLayout({ brand, brandHref, navLabel, navItems, title, act
               </Link>
             </div>
           ))}
-          <Link href="/login" onClick={() => setIsSidebarOpen(false)}>
-            יציאה
-          </Link>
+          <LogoutButton className="sidebar-logout" onClick={() => setIsSidebarOpen(false)} />
         </nav>
       </aside>
       <main className="dev-content">

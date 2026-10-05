@@ -2,18 +2,15 @@
 
 import type { ReactNode } from "react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import type { Role } from "@/lib/auth/roles";
 import { mockResident, mockResidentSigned, type Resident } from "@/lib/mock/data";
 
-// Mock-only session. In UI-6 this is replaced by Supabase Auth (JWT role claim) and the residents table.
+// Mock session: role + dev-toolbar state in localStorage. In Supabase mode the real login comes in as `account`
+// (from the server, lib/auth/session.ts) and the stored role is ignored.
 
-export type Role = "resident" | "developer" | "admin";
+/** The logged-in user as the UI needs it (no ids). */
+export type SessionAccount = { role: Role; name: string; email: string };
 export type Variant = "unsigned" | "signed" | "loading" | "error" | "empty";
-
-export const roleHome: Record<Role, string> = {
-  resident: "/dashboard",
-  developer: "/developer",
-  admin: "/admin",
-};
 
 type SessionState = {
   role: Role;
@@ -22,6 +19,7 @@ type SessionState = {
 };
 
 type MockSession = SessionState & {
+  account: SessionAccount | null;
   resident: Resident;
   isSigned: boolean;
   setRole: (role: Role) => void;
@@ -48,7 +46,7 @@ function readStoredState(): SessionState {
   }
 }
 
-export function MockSessionProvider({ children }: { children: ReactNode }) {
+export function MockSessionProvider({ children, account }: { children: ReactNode; account: SessionAccount | null }) {
   const [state, setState] = useState<SessionState>(defaultState);
   const [hydrated, setHydrated] = useState(false);
 
@@ -93,8 +91,8 @@ export function MockSessionProvider({ children }: { children: ReactNode }) {
       ? { ...mockResident, signed: true, signedAt: state.signedAt ?? mockResidentSigned.signedAt }
       : mockResident;
 
-    return { ...state, resident, isSigned, setRole, setVariant, markSigned };
-  }, [state, setRole, setVariant, markSigned]);
+    return { ...state, account, resident, isSigned, setRole, setVariant, markSigned };
+  }, [state, account, setRole, setVariant, markSigned]);
 
   return <MockSessionContext.Provider value={value}>{children}</MockSessionContext.Provider>;
 }

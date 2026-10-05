@@ -199,7 +199,7 @@ export const mockDocuments: DocumentItem[] = [
   },
 ];
 
-export type ResidentRow = { name: string; phone: string; building: string; apt: string; signed: boolean };
+export type ResidentRow = { name: string; phone: string; email?: string; building: string; apt: string; signed: boolean };
 
 export const mockResidentsTable: ResidentRow[] = [
   { name: "יוסי כהן", phone: "050-1234567", building: "הרצל 15", apt: "12", signed: false },

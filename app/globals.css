@@ -360,7 +360,8 @@ button {
   margin-top: 28px;
 }
 
-.sidebar-nav a {
+.sidebar-nav a,
+.sidebar-nav .sidebar-logout {
   display: flex;
   min-height: 44px;
   align-items: center;
@@ -369,6 +370,15 @@ button {
   padding: 12px 14px;
 }
 
+.sidebar-nav .sidebar-logout {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.sidebar-nav .sidebar-logout:hover,
 .sidebar-nav a:hover,
 .sidebar-nav a.active {
   background: rgba(201, 169, 98, 0.1);

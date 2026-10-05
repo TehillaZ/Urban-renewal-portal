@@ -6,6 +6,7 @@ import { AnimatedPage } from "@/components/ui/AnimatedPage";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { LoadingSkeleton } from "@/components/ui/LoadingSkeleton";
+import { LogoutButton } from "@/components/ui/LogoutButton";
 import { mockCompany } from "@/lib/mock/data";
 import { useMockSession } from "@/lib/mock/session";
 
@@ -25,8 +26,8 @@ type ResidentLayoutProps = {
 };
 
 export function ResidentLayout({ children, active }: ResidentLayoutProps) {
-  const { resident, variant, setVariant } = useMockSession();
-  const firstName = resident.name.split(" ")[0];
+  const { account, resident, variant, setVariant } = useMockSession();
+  const firstName = (account?.name ?? resident.name).split(" ")[0];
 
   let content = children;
 
@@ -52,9 +53,7 @@ export function ResidentLayout({ children, active }: ResidentLayoutProps) {
           </nav>
           <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
             <span className="muted">שלום, {firstName}</span>
-            <Link className="button ghost" href="/login">
-              יציאה
-            </Link>
+            <LogoutButton className="button ghost" />
           </div>
         </div>
       </header>

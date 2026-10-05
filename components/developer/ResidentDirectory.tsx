@@ -78,6 +78,7 @@ function DirectoryContent({
     const result = await addResident({
       name: String(formData.get("name") ?? ""),
       phone: String(formData.get("phone") ?? ""),
+      email: String(formData.get("email") ?? ""),
       building: String(formData.get("building") ?? ""),
       apt: String(formData.get("apt") ?? ""),
       signed: false,
@@ -90,7 +91,9 @@ function DirectoryContent({
     }
     setResidents((current) => [result.resident, ...current]);
     setIsModalOpen(false);
-    showToast(`${result.resident.name} נוסף/ה — נשלחה הזמנה ב-SMS ובמייל`);
+    showToast(
+      result.resident.email ? `${result.resident.name} נוסף/ה — אפשר להתחבר עם ${result.resident.email}` : `${result.resident.name} נוסף/ה`,
+    );
   }
 
   async function handleToggleSigned(target: ResidentTableRow) {
@@ -165,7 +168,7 @@ function DirectoryContent({
                 ביטול
               </Button>
               <Button type="submit" disabled={isSaving}>
-                {isSaving ? "שומר..." : "שמור ושלח הזמנה"}
+                {isSaving ? "שומר..." : "שמור"}
               </Button>
             </>
           }
@@ -177,6 +180,10 @@ function DirectoryContent({
           <label className="field-label">
             טלפון
             <input className="field" name="phone" type="tel" dir="ltr" required pattern="05\d-?\d{7}" placeholder="050-0000000" />
+          </label>
+          <label className="field-label">
+            מייל (לכניסה לפורטל)
+            <input className="field" name="email" type="email" dir="ltr" autoComplete="off" placeholder="name@example.com" />
           </label>
           <div className="grid two-col" style={{ gap: 12 }}>
             <label className="field-label">

@@ -17,11 +17,8 @@ import {
   type ResidentRow,
   type TimelineStep,
 } from "@/lib/mock/data";
-import { supabaseServer } from "@/lib/supabase/server";
-
-// Login is still the mock OTP, so "the logged-in resident" is the demo resident (the login screen's prefilled phone).
-// With Supabase Auth this becomes: residents where user_id = auth.uid().
-export const DEMO_RESIDENT_PHONE = mockResident.phone;
+import { requireAccount } from "@/lib/auth/session";
+import { supabaseUser } from "@/lib/supabase/server";
 
 function fail(what: string, error: { message: string } | null): never {
   throw new Error(`Supabase: failed to load ${what}${error ? ` — ${error.message}` : ""}`);
@@ -32,10 +29,12 @@ function fail(what: string, error: { message: string } | null): never {
 export async function getCurrentResident(): Promise<Resident> {
   if (dataSource === "mock") return mockResident;
 
-  const { data, error } = await supabaseServer()
+  const { userId } = await requireAccount();
+  const supabase = await supabaseUser();
+  const { data, error } = await supabase
     .from("residents")
     .select("id, name, phone, apartment_number, signed, signed_at, buildings(address, project_id)")
-    .eq("phone", DEMO_RESIDENT_PHONE)
+    .eq("user_id", userId)
     .single();
   if (error || !data) fail("resident", error);
 
@@ -55,7 +54,7 @@ export async function getCurrentResident(): Promise<Resident> {
 export async function getProject(projectId?: string): Promise<ProjectSummary> {
   if (dataSource === "mock") return { ...mockProject, timeline: mockProject.timeline as TimelineStep[] };
 
-  const query = supabaseServer().from("projects").select("id, name, status, progress_stage, timeline, total_residents, signed_count, signature_percentage");
+  const query = (await supabaseUser()).from("projects").select("id, name, status, progress_stage, timeline, total_residents, signed_count, signature_percentage");
   const { data, error } = await (projectId ? query.eq("id", projectId) : query.order("created_at").limit(1)).single();
   if (error || !data) fail("project", error);
 
@@ -74,7 +73,8 @@ export async function getProject(projectId?: string): Promise<ProjectSummary> {
 export async function getApartmentFuture(residentId: string): Promise<ApartmentFuture> {
   if (dataSource === "mock") return mockApartmentFuture;
 
-  const { data, error } = await supabaseServer().from("apartments_future").select("*").eq("resident_id", residentId).single();
+  const supabase = await supabaseUser();
+  const { data, error } = await supabase.from("apartments_future").select("*").eq("resident_id", residentId).single();
   if (error || !data) fail("future apartment", error);
 
   return {
@@ -96,7 +96,8 @@ export async function getApartmentFuture(residentId: string): Promise<ApartmentF
 export async function getDocuments(projectId: string): Promise<DocumentItem[]> {
   if (dataSource === "mock") return mockDocuments;
 
-  const { data, error } = await supabaseServer()
+  const supabase = await supabaseUser();
+  const { data, error } = await supabase
     .from("documents")
     .select("id, title, type, description, requires_signature")
     .eq("project_id", projectId)
@@ -141,7 +142,8 @@ function toCompletedProject(row: CompletedProjectRow): CompletedProject {
 export async function getCompletedProjects(): Promise<CompletedProject[]> {
   if (dataSource === "mock") return mockCompletedProjects;
 
-  const { data, error } = await supabaseServer().from("completed_projects").select("*").order("sort_order");
+  const supabase = await supabaseUser();
+  const { data, error } = await supabase.from("completed_projects").select("*").order("sort_order");
   if (error || !data) fail("completed projects", error);
   return (data as CompletedProjectRow[]).map(toCompletedProject);
 }
@@ -151,7 +153,8 @@ export async function getCompletedProjects(): Promise<CompletedProject[]> {
 export async function getBuildingStats(projectId: string): Promise<BuildingStats[]> {
   if (dataSource === "mock") return mockBuildings;
 
-  const { data, error } = await supabaseServer()
+  const supabase = await supabaseUser();
+  const { data, error } = await supabase
     .from("buildings")
     .select("id, address, floors, residents(signed)")
     .eq("project_id", projectId)
@@ -174,7 +177,8 @@ export async function getBuildingStats(projectId: string): Promise<BuildingStats
 export async function getResidentsTable(projectId: string): Promise<ResidentRow[]> {
   if (dataSource === "mock") return mockResidentsTable;
 
-  const { data, error } = await supabaseServer()
+  const supabase = await supabaseUser();
+  const { data, error } = await supabase
     .from("residents")
     .select("name, phone, apartment_number, signed, created_at, buildings!inner(address, project_id)")
     .eq("buildings.project_id", projectId);
@@ -202,10 +206,11 @@ export async function getResidentsTable(projectId: string): Promise<ResidentRow[
 export async function getDeveloperStats(projectId: string): Promise<DeveloperStats> {
   if (dataSource === "mock") return mockDeveloperStats;
 
+  const supabase = await supabaseUser();
   const [project, buildings, documents] = await Promise.all([
     getProject(projectId),
-    supabaseServer().from("buildings").select("id", { count: "exact", head: true }).eq("project_id", projectId),
-    supabaseServer().from("documents").select("id", { count: "exact", head: true }).eq("project_id", projectId),
+    supabase.from("buildings").select("id", { count: "exact", head: true }).eq("project_id", projectId),
+    supabase.from("documents").select("id", { count: "exact", head: true }).eq("project_id", projectId),
   ]);
   return {
     totalResidents: project.totalResidents,
@@ -221,7 +226,8 @@ export async function getDeveloperStats(projectId: string): Promise<DeveloperSta
 export async function getRecentEvents(projectId: string, limit = 6): Promise<ProjectEvent[]> {
   if (dataSource === "mock") return [];
 
-  const { data, error } = await supabaseServer()
+  const supabase = await supabaseUser();
+  const { data, error } = await supabase
     .from("events")
     .select("id, type, description, created_at")
     .eq("project_id", projectId)

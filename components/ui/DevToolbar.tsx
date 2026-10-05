@@ -3,13 +3,14 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { resetDemoSignature } from "@/lib/data/actions";
+import { roleHome, type Role } from "@/lib/auth/roles";
 import { dataSource } from "@/lib/data/source";
-import { roleHome, useMockSession, type Role, type Variant } from "@/lib/mock/session";
+import { useMockSession, type Variant } from "@/lib/mock/session";
 
 export function DevToolbar() {
   const router = useRouter();
   const pathname = usePathname();
-  const { role, variant, setRole, setVariant } = useMockSession();
+  const { account, role, variant, setRole, setVariant } = useMockSession();
   const [isResetting, setIsResetting] = useState(false);
 
   if (process.env.NODE_ENV !== "development" || pathname === "/login") {
@@ -34,14 +35,17 @@ export function DevToolbar() {
       <span className={`dev-source ${dataSource}`} title="NEXT_PUBLIC_DATA_SOURCE">
         {dataSource === "supabase" ? "DB" : "MOCK"}
       </span>
-      <label>
-        Role
-        <select value={role} onChange={(event) => handleRoleChange(event.target.value as Role)}>
-          <option value="resident">resident</option>
-          <option value="developer">developer</option>
-          <option value="admin">admin</option>
-        </select>
-      </label>
+      {/* With Supabase the role comes from the login, so it can't be switched here. */}
+      {dataSource === "mock" ? (
+        <label>
+          Role
+          <select value={role} onChange={(event) => handleRoleChange(event.target.value as Role)}>
+            <option value="resident">resident</option>
+            <option value="developer">developer</option>
+            <option value="admin">admin</option>
+          </select>
+        </label>
+      ) : null}
       <label>
         State
         <select value={variant} onChange={(event) => setVariant(event.target.value as Variant)}>
@@ -53,8 +57,8 @@ export function DevToolbar() {
           <option value="error">error</option>
         </select>
       </label>
-      {dataSource === "supabase" ? (
-        <button type="button" className="dev-reset" onClick={handleReset} disabled={isResetting} title="Remove the demo resident's signature from Supabase">
+      {account?.role === "resident" ? (
+        <button type="button" className="dev-reset" onClick={handleReset} disabled={isResetting} title="Remove your signature from Supabase so you can sign again">
           {isResetting ? "…" : "↺ reset signature"}
         </button>
       ) : null}

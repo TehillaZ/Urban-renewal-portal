@@ -8,7 +8,8 @@ See [UI.md](./UI.md) for the screen spec and [PLAN.md](./PLAN.md) for the Supaba
 ## Deploy (Vercel)
 
 Import the GitHub repo into Vercel (framework: Next.js) and add the env vars from the Supabase section below
-(`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_DATA_SOURCE=supabase`).
+(`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_DATA_SOURCE=supabase`,
+`RESEND_API_KEY` and, once you have a domain, `EMAIL_FROM`).
 `SUPABASE_DB_URL` is only needed locally for `npm run db:push`.
 
 ## Run
@@ -18,14 +19,14 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000 → `/login`. The phone number is prefilled; the SMS code is always **123456**.
-Pick the role (דייר / יזם / אדמין) on the login screen.
+Open http://localhost:3000 → `/login`. With Supabase: log in with a registered email (see [Login](#login-supabase-auth-email-code)).
+In mock mode the phone number is prefilled, the SMS code is always **123456** and you pick the role (דייר / יזם / אדמין) on the login screen.
 
 ## Dev toolbar (bottom-left, `npm run dev` only)
 
 | Control | Effect |
 |---------|--------|
-| Role | Jumps to that role's home: resident `/dashboard`, developer `/developer`, admin `/admin` |
+| Role (mock mode) | Jumps to that role's home: resident `/dashboard`, developer `/developer`, admin `/admin` |
 | State | `unsigned` / `signed` — resident signing status · `empty` — no documents / residents · `loading` / `error` — resident page states |
 
 The mock session is kept in `localStorage` (`renewal.mock-session`). Signing on `/sign` switches it to `signed`;
@@ -45,23 +46,59 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=sb_publishable_...
 SUPABASE_SERVICE_ROLE_KEY=sb_secret_...          # server only — bypasses RLS
 SUPABASE_DB_URL=postgresql://...pooler.supabase.com:5432/postgres   # Connect → Session pooler; password URL-encoded
 NEXT_PUBLIC_DATA_SOURCE=supabase
+RESEND_API_KEY=re_...                            # login emails (see Login below)
 ```
 
 | Command | What it does |
 |---------|--------------|
 | `npm run db:push` | Applies new files in `supabase/migrations/` to the Supabase project |
 | `npm run db:seed:generate` | Rebuilds `supabase/seed.sql` from `lib/mock/data.ts` |
-| `npm run db:push:seed` | Migrations + seed. **The seed truncates and refills all tables** (demo data only) |
+| `npm run db:push:seed` | Migrations + seed. **The seed truncates and refills all tables** (demo data only; resident emails are cleared, `staff` is kept) |
+| `npm run user:add -- <email> <role> [phone]` | Registers an email that may log in (see below) |
 
 What's in the database: schema, triggers (signature % recalculated from residents; a signature marks the resident signed
 and writes an audit event; new resident / stage change are logged) and RLS policies for resident / developer / admin.
 
+## Login (Supabase Auth, email code)
+
+With `NEXT_PUBLIC_DATA_SOURCE=supabase` the login screen asks for an email and sends a one-time code (the email also has a
+link). Only registered emails can log in, and the role comes from the database:
+
+| Role | Where the email is registered |
+|------|-------------------------------|
+| resident | `residents.email` — the developer fills it in when adding a resident, or `npm run user:add -- <email> resident <phone>` |
+| developer | `staff` table — `npm run user:add -- <email> developer` (linked to the first company) |
+| admin | `staff` table — `npm run user:add -- <email> admin` |
+
+Tip: Gmail ignores `+anything`, so `you+dev@gmail.com` and `you+resident@gmail.com` reach your inbox but are separate logins.
+
+On first login the server links the auth user (`profiles` row + `residents.user_id`, see `lib/auth/session.ts`).
+`proxy.ts` sends logged-out visitors to `/login` and keeps each role on its own screens; pages query Supabase as the
+logged-in user, so RLS decides what each one sees. The secret key is only used for the login allow-list, linking, and
+the dev-toolbar signature reset.
+
+**Login emails are sent by the app through [Resend](https://resend.com)**, not by Supabase: Supabase creates the
+one-time code (admin `generateLink`, nothing sent) and `lib/email/templates.ts` renders the Hebrew email with the code and
+a login link. (Editing Supabase's own email templates needs the Pro plan.)
+
+```env
+RESEND_API_KEY=re_...                          # resend.com → API Keys
+EMAIL_FROM="Renewal <login@your-domain.com>"   # optional; default onboarding@resend.dev
+```
+
+- Sending is rate-limited (`login_code_requests` table): one code per email per minute, 5 per email per hour, and
+  80 login emails per day for the whole app (Resend free plan: 100/day, 3,000/month). Unregistered emails never get one.
+- Until a domain is verified in Resend, `onboarding@resend.dev` can only send to the email of the Resend account
+  owner. To log in with any address, verify a domain in Resend (DNS records) and set `EMAIL_FROM` on it.
+- Without `RESEND_API_KEY` the app falls back to Supabase's built-in email: link only (no code), a few emails per hour.
+  The link needs Supabase → Authentication → **URL Configuration** → Redirect URLs `http://localhost:3000/**`
+  (and your Vercel URL).
+
 **Demo notes**
-- Login is still the mock OTP (`123456`); the server treats the demo resident (יוסי כהן, `050-1234567`) as logged in.
-  The server uses the secret key, so RLS is enforced only for direct client access until Supabase Auth is wired in.
-- Sign on `/sign` → dashboard goes 68% → 70% and the developer dashboard shows the event under "פעילות אחרונה".
-- Dev toolbar → **↺ reset signature** undoes the demo signature so it can be signed again.
-- If the network or Supabase fails during a demo: set `NEXT_PUBLIC_DATA_SOURCE=mock` and restart.
+- Sign on `/sign` as a resident → the project % goes up and the developer dashboard shows the event under "פעילות אחרונה".
+- Dev toolbar → **↺ reset signature** (logged in as a resident) undoes your signature so it can be signed again.
+- If the network or Supabase fails during a demo: set `NEXT_PUBLIC_DATA_SOURCE=mock` and restart — mock mode keeps the
+  old demo login (code `123456`, role picked on the login screen).
 
 ## Checks
 

@@ -3,14 +3,15 @@
 import { createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
-import { DEMO_RESIDENT_PHONE, getCurrentResident, getProject } from "@/lib/data/queries";
+import { getCurrentResident, getProject } from "@/lib/data/queries";
 import { dataSource } from "@/lib/data/source";
 import type { ResidentRow } from "@/lib/mock/data";
-import { supabaseServer } from "@/lib/supabase/server";
+import { supabaseAdmin, supabaseUser } from "@/lib/supabase/server";
 
 type ActionResult<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 const PHONE_PATTERN = /^05\d-?\d{7}$/;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_SIGNATURE_BYTES = 500_000;
 
 function refreshAll() {
@@ -32,7 +33,7 @@ export async function signAgreement(signatureDataUrl: string): Promise<ActionRes
     return { ok: false, error: "ההסכם כבר נחתם" };
   }
 
-  const supabase = supabaseServer();
+  const supabase = await supabaseUser();
   const { data: agreement } = await supabase
     .from("documents")
     .select("id")
@@ -62,17 +63,18 @@ export async function signAgreement(signatureDataUrl: string): Promise<ActionRes
   return { ok: true, signedAt };
 }
 
-/** Demo helper: undo the demo resident's signature so it can be signed again live. Dev toolbar only. */
+/** Demo helper: undo the logged-in resident's signature so it can be signed again live. Dev toolbar only. */
 export async function resetDemoSignature(): Promise<ActionResult> {
   if (dataSource === "mock") return { ok: true };
   if (process.env.NODE_ENV === "production" && process.env.ALLOW_DEMO_RESET !== "true") {
     return { ok: false, error: "Reset is disabled in production" };
   }
 
-  const supabase = supabaseServer();
+  // Residents may never delete signatures (RLS), so this dev-only helper uses the admin client.
+  const supabase = supabaseAdmin();
   const resident = await getCurrentResident();
   await supabase.from("signatures").delete().eq("resident_id", resident.id);
-  await supabase.from("residents").update({ signed: false, signed_at: null }).eq("phone", DEMO_RESIDENT_PHONE);
+  await supabase.from("residents").update({ signed: false, signed_at: null }).eq("id", resident.id);
   await supabase.from("events").insert({
     project_id: resident.projectId,
     type: "signature_reset",
@@ -83,22 +85,28 @@ export async function resetDemoSignature(): Promise<ActionResult> {
   return { ok: true };
 }
 
-/** Developer adds a resident (the insert trigger logs an "invite" event). */
+/** Developer adds a resident (the insert trigger logs an "invite" event). The email is the resident's login. */
 export async function addResident(input: ResidentRow): Promise<ActionResult<{ resident: ResidentRow }>> {
   const resident: ResidentRow = {
     name: input.name.trim(),
     phone: input.phone.trim(),
+    email: input.email?.trim().toLowerCase() || undefined,
     building: input.building,
     apt: input.apt.trim(),
     signed: false,
   };
-  if (resident.name.length < 2 || !PHONE_PATTERN.test(resident.phone) || !/^\d{1,4}$/.test(resident.apt)) {
+  if (
+    resident.name.length < 2 ||
+    !PHONE_PATTERN.test(resident.phone) ||
+    !/^\d{1,4}$/.test(resident.apt) ||
+    (resident.email && !EMAIL_PATTERN.test(resident.email))
+  ) {
     return { ok: false, error: "פרטי הדייר אינם תקינים" };
   }
   if (dataSource === "mock") return { ok: true, resident };
 
   const project = await getProject();
-  const supabase = supabaseServer();
+  const supabase = await supabaseUser();
   const { data: building } = await supabase
     .from("buildings")
     .select("id")
@@ -112,9 +120,10 @@ export async function addResident(input: ResidentRow): Promise<ActionResult<{ re
     name: resident.name,
     phone: resident.phone,
     apartment_number: resident.apt,
+    email: resident.email ?? null,
   });
   if (error) {
-    return { ok: false, error: error.code === "23505" ? "מספר הטלפון או הדירה כבר קיימים" : "שמירת הדייר נכשלה" };
+    return { ok: false, error: error.code === "23505" ? "הטלפון, המייל או הדירה כבר קיימים" : "שמירת הדייר נכשלה" };
   }
 
   refreshAll();
@@ -125,7 +134,8 @@ export async function addResident(input: ResidentRow): Promise<ActionResult<{ re
 export async function setResidentSigned(phone: string, signed: boolean): Promise<ActionResult> {
   if (dataSource === "mock") return { ok: true };
 
-  const { error } = await supabaseServer()
+  const supabase = await supabaseUser();
+  const { error } = await supabase
     .from("residents")
     .update({ signed, signed_at: signed ? new Date().toISOString() : null })
     .eq("phone", phone);
@@ -149,7 +159,8 @@ export async function advanceProjectStage(projectId: string): Promise<ActionResu
     completed: index <= currentIndex,
     current: index === currentIndex + 1,
   }));
-  const { error } = await supabaseServer().from("projects").update({ progress_stage: next.stage, timeline }).eq("id", projectId);
+  const supabase = await supabaseUser();
+  const { error } = await supabase.from("projects").update({ progress_stage: next.stage, timeline }).eq("id", projectId);
   if (error) return { ok: false, error: "עדכון השלב נכשל" };
 
   refreshAll();
