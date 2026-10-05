@@ -19,6 +19,8 @@ export function EmailLogin({ initialError = "" }: { initialError?: string }) {
   const [code, setCode] = useState("");
   const [error, setError] = useState(initialError);
   const [isLoading, setIsLoading] = useState(false);
+  // Local dev only: the email couldn't be sent (Resend test mode), so the server returned the code to show here.
+  const [devCode, setDevCode] = useState("");
 
   async function handleSendCode(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -32,6 +34,7 @@ export function EmailLogin({ initialError = "" }: { initialError?: string }) {
       return;
     }
     setCode("");
+    setDevCode(result.devCode ?? "");
     setStep("code");
   }
 
@@ -92,9 +95,15 @@ export function EmailLogin({ initialError = "" }: { initialError?: string }) {
                   setError("");
                 }}
               />
-              <p className="muted" style={{ margin: 0, fontSize: ".85rem" }}>
-                אפשר גם ללחוץ על הקישור שבמייל.
-              </p>
+              {devCode ? (
+                <p className="form-error" style={{ margin: 0 }}>
+                  מצב פיתוח: המייל לא נשלח (Resend במצב בדיקה). הקוד: <strong dir="ltr">{devCode}</strong>
+                </p>
+              ) : (
+                <p className="muted" style={{ margin: 0, fontSize: ".85rem" }}>
+                  אפשר גם ללחוץ על הקישור שבמייל.
+                </p>
+              )}
               <button
                 type="button"
                 className="link-button"

@@ -60,8 +60,11 @@ async function claimLoginEmailSend(email: string): Promise<string | null> {
   return null;
 }
 
+// devCode is only ever set in local development, when the email could not be sent.
+type LoginCodeResult = ActionResult<{ devCode?: string }>;
+
 /** Step 1: email a one-time login code (and link) — only to emails a developer/admin registered, within the limits above. */
-export async function requestLoginCode(rawEmail: string): Promise<ActionResult> {
+export async function requestLoginCode(rawEmail: string): Promise<LoginCodeResult> {
   const email = rawEmail.trim().toLowerCase();
   if (!EMAIL_PATTERN.test(email)) return { ok: false, error: "כתובת מייל לא תקינה" };
   if (!(await isRegisteredEmail(email))) {
@@ -89,7 +92,7 @@ export async function requestLoginCode(rawEmail: string): Promise<ActionResult> 
  * Supabase creates the one-time code without sending anything (admin generateLink, creates the user on first login);
  * we email it through Resend with our own Hebrew template. The code and the link are the same single-use token.
  */
-async function sendOwnLoginEmail(email: string, origin: string): Promise<ActionResult> {
+async function sendOwnLoginEmail(email: string, origin: string): Promise<LoginCodeResult> {
   const { data, error } = await supabaseAdmin().auth.admin.generateLink({ type: "magiclink", email });
   if (error || !data.properties) return { ok: false, error: "שליחת הקוד נכשלה. נסו שוב." };
 
@@ -99,10 +102,10 @@ async function sendOwnLoginEmail(email: string, origin: string): Promise<ActionR
     await sendEmail({ to: email, ...loginCodeEmail({ code, link }) });
   } catch (sendError) {
     console.error(sendError);
-    // Local dev only: Resend's test sender reaches only the account owner, so print the code to log in as anyone.
+    // Local dev only: Resend's test sender reaches only the account owner, so hand the code to the login screen.
     if (process.env.NODE_ENV === "development") {
       console.log(`\n[dev] Login code for ${email}: ${code}\n[dev] or open: ${link}\n`);
-      return { ok: true };
+      return { ok: true, devCode: code };
     }
     return { ok: false, error: "שליחת המייל נכשלה. נסו שוב." };
   }
