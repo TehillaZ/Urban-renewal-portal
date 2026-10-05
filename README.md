@@ -1,7 +1,15 @@
 # Renewal — פורטל פינוי-בינוי
 
-Mock-first UI (Next.js 16, React 19, Three.js). All data comes from `lib/mock/data.ts`; no backend yet.
+Resident portal for urban-renewal (Pinuy-Binuy) projects, with resident, developer and admin views.
+Next.js 16, React 19, Three.js, backed by Supabase (Postgres + RLS). Data comes from Supabase when
+`NEXT_PUBLIC_DATA_SOURCE=supabase`, otherwise from the mock data in `lib/mock/data.ts` (see [Supabase](#supabase-real-database)).
 See [UI.md](./UI.md) for the screen spec and [PLAN.md](./PLAN.md) for the Supabase build plan.
+
+## Deploy (Vercel)
+
+Import the GitHub repo into Vercel (framework: Next.js) and add the env vars from the Supabase section below
+(`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXT_PUBLIC_DATA_SOURCE=supabase`).
+`SUPABASE_DB_URL` is only needed locally for `npm run db:push`.
 
 ## Run
 
