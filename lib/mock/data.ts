@@ -219,6 +219,8 @@ export type ResidentRow = {
   signed: boolean;
   /** Archived residents (signed, then removed) are hidden from the lists and can't log in. */
   archived?: boolean;
+  /** The developer has set up this resident's future apartment. */
+  hasApartment?: boolean;
 };
 
 export const mockResidentsTable: ResidentRow[] = (
@@ -365,3 +367,14 @@ export const mockCompanies = [
   { name: "עתיד אורבני", projects: 5, residents: 610, signatureRate: 66 },
   { name: "מגדלי המרכז", projects: 3, residents: 430, signatureRate: 81 },
 ];
+
+// The standard apartment types (apartment_types), made from the layouts above. Fixed ids so the seed can link the demo apartment.
+export const mockApartmentTypes = [
+  { id: "00000000-0000-4000-8000-000000000401", name: "4 חדרים — טיפוס A", ...pickLayout(mockApartmentFuture) },
+  { id: "00000000-0000-4000-8000-000000000402", name: "4 חדרים מרווחת — טיפוס B", ...pickLayout(mockCompletedProjects[0].representativeApartment!) },
+  { id: "00000000-0000-4000-8000-000000000403", name: "3 חדרים — טיפוס C", ...pickLayout(mockCompletedProjects[1].representativeApartment!) },
+];
+
+function pickLayout({ rooms, openings }: { rooms: ApartmentRoom[]; openings: ApartmentOpening[] }) {
+  return { rooms, openings };
+}

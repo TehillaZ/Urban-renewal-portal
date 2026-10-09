@@ -2,7 +2,8 @@
 
 import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useCallback, useState } from "react";
+import { ApartmentSetupModal } from "@/components/developer/ApartmentSetupModal";
 import { ResidentTable, type ResidentTableRow } from "@/components/developer/ResidentTable";
 import { Button, LinkButton } from "@/components/ui/Button";
 import { FilterChips } from "@/components/ui/FilterChips";
@@ -21,7 +22,12 @@ const statusOptions: { value: StatusFilter; label: string }[] = [
   { value: "archived", label: "ארכיון" },
 ];
 
-type Dialog = { kind: "add" } | { kind: "edit"; resident: ResidentTableRow } | { kind: "remove"; resident: ResidentTableRow } | null;
+type Dialog =
+  | { kind: "add" }
+  | { kind: "edit"; resident: ResidentTableRow }
+  | { kind: "remove"; resident: ResidentTableRow }
+  | { kind: "apartment"; resident: ResidentTableRow }
+  | null;
 
 type BuildingOption = { id: string; address: string };
 
@@ -67,6 +73,7 @@ function DirectoryContent({
   const [status, setStatus] = useState<StatusFilter>("all");
   const [building, setBuilding] = useState(initialBuilding);
   const [dialog, setDialog] = useState<Dialog>(null);
+  const closeDialog = useCallback(() => setDialog(null), []);
   const { toast, showToast } = useToast();
 
   // Archived residents only show under the "archive" filter and are left out of the counts.
@@ -90,7 +97,7 @@ function DirectoryContent({
 
   async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!dialog || dialog.kind === "remove") return;
+    if (!dialog || dialog.kind === "remove" || dialog.kind === "apartment") return;
 
     const formData = new FormData(event.currentTarget);
     const input = {
@@ -211,6 +218,7 @@ function DirectoryContent({
         <ResidentTable
           residents={visibleResidents}
           onEdit={(resident) => setDialog({ kind: "edit", resident })}
+          onApartment={(resident) => setDialog({ kind: "apartment", resident })}
           onRemove={(resident) => setDialog({ kind: "remove", resident })}
           onRestore={handleRestore}
           onToggleSigned={handleToggleSigned}
@@ -267,6 +275,21 @@ function DirectoryContent({
             </p>
           )}
         </Modal>
+      ) : null}
+
+      {dialog?.kind === "apartment" ? (
+        <ApartmentSetupModal
+          projectId={projectId}
+          resident={dialog.resident}
+          onClose={closeDialog}
+          onError={showToast}
+          onSaved={() => {
+            updateRow(dialog.resident.id, { hasApartment: true });
+            showToast(`הדירה העתידית של ${dialog.resident.name} נשמרה`);
+            setDialog(null);
+            router.refresh();
+          }}
+        />
       ) : null}
 
       {dialog?.kind === "remove" ? (

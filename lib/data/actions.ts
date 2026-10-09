@@ -3,6 +3,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
+import { countRooms, type ApartmentType } from "@/lib/apartment/types";
 import { requireAccount } from "@/lib/auth/session";
 import { ACTIVE_PROJECT_COOKIE } from "@/lib/data/activeProject";
 import { BUILDING_STATUSES, MAX_FLOORS, type BuildingStatus } from "@/lib/data/buildingStatus";
@@ -10,7 +11,8 @@ import { DOCUMENT_LIMITS, DOCUMENT_TYPES } from "@/lib/data/documentTypes";
 import { PROJECT_STAGES, SIGNATURE_TARGETS, STARTING_STAGES } from "@/lib/data/projectStages";
 import { getCurrentResident, getProject } from "@/lib/data/queries";
 import { dataSource } from "@/lib/data/source";
-import type { DocumentItem, ResidentRow } from "@/lib/mock/data";
+import type { ApartmentFuture } from "@/lib/data/types";
+import { mockApartmentTypes, type DocumentItem, type ResidentRow } from "@/lib/mock/data";
 import { supabaseAdmin, supabaseUser } from "@/lib/supabase/server";
 
 type ActionResult<T = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -519,6 +521,122 @@ export async function logDocumentView(documentId: string): Promise<void> {
     description: `${resident.name} צפה/תה במסמך "${document.title}"`,
     metadata: { resident_id: resident.id, document_id: document.id },
   });
+}
+
+export type ApartmentSetup = {
+  types: ApartmentType[];
+  /** The resident's current apartment, or null when not set up yet. */
+  apartment: (ApartmentFuture & { typeId: string | null }) | null;
+};
+
+/** Developer opens the "future apartment" form: the standard types and the resident's current apartment. */
+export async function loadApartmentSetup(residentId: string): Promise<ActionResult<ApartmentSetup>> {
+  if (dataSource === "mock") return { ok: true, types: mockApartmentTypes, apartment: null };
+
+  const supabase = await supabaseUser();
+  const [{ data: types, error }, { data: row }] = await Promise.all([
+    supabase.from("apartment_types").select("id, name, rooms, openings").order("sort_order"),
+    supabase.from("apartments_future").select("*").eq("resident_id", residentId).maybeSingle(),
+  ]);
+  if (error || !types) return { ok: false, error: "טעינת סוגי הדירות נכשלה" };
+
+  const apartment = row
+    ? {
+        typeId: row.apartment_type_id,
+        sizeBefore: Number(row.size_before),
+        sizeAfter: Number(row.size_after),
+        roomsBefore: row.rooms_before,
+        roomsAfter: row.rooms_after,
+        balcony: row.balcony,
+        balconySize: Number(row.balcony_size ?? 0),
+        parking: row.parking,
+        mamad: row.mamad,
+        model3dUrl: row.model_3d_url,
+        renderFallbackUrl: row.render_fallback_url,
+        rooms: row.rooms,
+        openings: row.openings,
+      }
+    : null;
+  return { ok: true, types: types as ApartmentType[], apartment };
+}
+
+export type ApartmentInput = {
+  typeId: string;
+  sizeBefore: number;
+  sizeAfter: number;
+  roomsBefore: number;
+  balcony: boolean;
+  balconySize: number;
+  parking: boolean;
+  mamad: boolean;
+  /** Storage paths of files the browser just uploaded (lib/storage/upload.ts); omitted = keep the current file. */
+  renderPath?: string;
+  modelPath?: string;
+  removeModel?: boolean;
+};
+
+const DEFAULT_RENDER = "/mock/apartment-render.svg";
+
+function validApartmentInput(input: ApartmentInput) {
+  const between = (value: number, min: number, max: number) => Number.isFinite(value) && value >= min && value <= max;
+  return (
+    between(input.sizeBefore, 10, 1000) &&
+    between(input.sizeAfter, 10, 1000) &&
+    Number.isInteger(input.roomsBefore) &&
+    between(input.roomsBefore, 1, 15) &&
+    between(input.balcony ? input.balconySize : 0, 0, 200)
+  );
+}
+
+/**
+ * Developer sets up (or changes) a resident's future apartment from a standard type. The type's layout is copied
+ * into the apartment, so the resident's plan and 3D tour never change when the type library does.
+ */
+export async function saveApartmentFuture(residentId: string, input: ApartmentInput): Promise<ActionResult> {
+  if (!validApartmentInput(input)) return { ok: false, error: "פרטי הדירה אינם תקינים" };
+  if (dataSource === "mock") return { ok: true };
+
+  const supabase = await supabaseUser();
+  const [{ data: type }, { data: resident }, { data: current }] = await Promise.all([
+    supabase.from("apartment_types").select("id, rooms, openings").eq("id", input.typeId).maybeSingle(),
+    supabase.from("residents").select("id, buildings(project_id, projects(company_id))").eq("id", residentId).maybeSingle(),
+    supabase.from("apartments_future").select("model_3d_url, render_fallback_url").eq("resident_id", residentId).maybeSingle(),
+  ]);
+  if (!type) return { ok: false, error: "סוג הדירה לא נמצא" };
+  if (!resident) return { ok: false, error: "הדייר לא נמצא" };
+
+  // Uploaded files must be in this resident's project folder (the storage policies already limited who could upload there).
+  const building = resident.buildings as unknown as { project_id: string; projects: { company_id: string } };
+  const folder = `${building.projects.company_id}/${building.project_id}/`;
+  if ([input.renderPath, input.modelPath].some((path) => path && !path.startsWith(folder))) {
+    return { ok: false, error: "הקובץ לא שייך לפרויקט" };
+  }
+  const publicUrl = (bucket: "images" | "models-3d", path: string) => supabase.storage.from(bucket).getPublicUrl(path).data.publicUrl;
+
+  const rooms = type.rooms as ApartmentType["rooms"];
+  const { error } = await supabase.from("apartments_future").upsert(
+    {
+      resident_id: residentId,
+      apartment_type_id: type.id,
+      size_before: input.sizeBefore,
+      size_after: input.sizeAfter,
+      rooms_before: input.roomsBefore,
+      rooms_after: countRooms(rooms),
+      balcony: input.balcony,
+      balcony_size: input.balcony ? input.balconySize : null,
+      parking: input.parking,
+      mamad: input.mamad,
+      rooms,
+      openings: type.openings,
+      render_fallback_url: input.renderPath ? publicUrl("images", input.renderPath) : (current?.render_fallback_url ?? DEFAULT_RENDER),
+      model_3d_url: input.removeModel ? null : input.modelPath ? publicUrl("models-3d", input.modelPath) : (current?.model_3d_url ?? null),
+    },
+    { onConflict: "resident_id" },
+  );
+  if (error) return { ok: false, error: "שמירת הדירה נכשלה" };
+
+  refreshAll();
+  return { ok: true };
 }
 
 /** Developer moves the project to its next stage (the projects trigger logs a stage_change event). */

@@ -10,6 +10,8 @@ export type ResidentTableRow = ResidentRow;
 type ResidentTableProps = {
   residents: ResidentTableRow[];
   onEdit: (resident: ResidentTableRow) => void;
+  /** Set up / change the resident's future apartment. */
+  onApartment: (resident: ResidentTableRow) => void;
   /** Delete (never signed) or archive (signed). */
   onRemove: (resident: ResidentTableRow) => void;
   onRestore: (resident: ResidentTableRow) => void;
@@ -21,6 +23,7 @@ function rowActions(resident: ResidentTableRow, props: ResidentTableProps) {
   if (resident.archived) return [{ label: "שחזור מהארכיון", onSelect: () => props.onRestore(resident) }];
   return [
     { label: "עריכה", onSelect: () => props.onEdit(resident) },
+    { label: "דירה עתידית", onSelect: () => props.onApartment(resident) },
     ...(resident.signed ? [] : [{ label: "שלח תזכורת לחתימה", onSelect: () => props.onRemind(resident) }]),
     { label: resident.signed ? "סמן כממתין" : "סמן כחתום", onSelect: () => props.onToggleSigned(resident) },
     { label: resident.signed ? "העברה לארכיון" : "מחיקה", onSelect: () => props.onRemove(resident) },
@@ -39,6 +42,7 @@ export function ResidentTable(props: ResidentTableProps) {
             <th>בניין</th>
             <th>דירה</th>
             <th>סטטוס</th>
+            <th>דירה</th>
             <th>
               <span className="visually-hidden">פעולות</span>
             </th>
@@ -60,6 +64,7 @@ export function ResidentTable(props: ResidentTableProps) {
                   <Badge tone={resident.signed ? "success" : "warning"}>{resident.signed ? "חתום" : "ממתין"}</Badge>
                 )}
               </td>
+              <td>{resident.hasApartment ? <Badge tone="success">מוגדרת</Badge> : <span className="muted">טרם הוגדרה</span>}</td>
               <td>
                 <RowMenu label={`פעולות עבור ${resident.name}`} items={rowActions(resident, props)} />
               </td>

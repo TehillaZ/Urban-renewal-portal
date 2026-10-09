@@ -254,7 +254,7 @@ export async function getResidentsTable(projectId: string): Promise<ResidentRow[
   const supabase = await supabaseUser();
   const { data, error } = await supabase
     .from("residents")
-    .select("id, name, phone, email, apartment_number, signed, archived_at, created_at, buildings!inner(address, project_id)")
+    .select("id, name, phone, email, apartment_number, signed, archived_at, created_at, buildings!inner(address, project_id), apartments_future(id)")
     .eq("buildings.project_id", projectId);
   if (error || !data) fail("residents", error);
 
@@ -273,6 +273,8 @@ export async function getResidentsTable(projectId: string): Promise<ResidentRow[
       phone: row.phone,
       email: row.email ?? undefined,
       archived: Boolean(row.archived_at),
+      // One-to-one (unique resident_id): PostgREST returns the row or null.
+      hasApartment: Boolean(row.apartments_future),
       building: address(row),
       apt: row.apartment_number,
       signed: row.signed,

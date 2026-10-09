@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { ProjectTimeline } from "@/components/resident/ProjectTimeline";
+import { ApartmentPending } from "@/components/resident/ApartmentPending";
 import { ResidentLayout } from "@/components/resident/ResidentLayout";
 import { useResidentStatus } from "@/components/resident/useResidentStatus";
 import type { ApartmentFuture, ProjectSummary } from "@/lib/data/types";
@@ -15,7 +16,8 @@ import { formatHebrewDate, useMockSession } from "@/lib/mock/session";
 type DashboardViewProps = {
   resident: Resident;
   project: ProjectSummary;
-  apartment: ApartmentFuture;
+  /** Null until the developer sets up this resident's future apartment. */
+  apartment: ApartmentFuture | null;
   documentCount: number;
 };
 
@@ -36,31 +38,35 @@ export function DashboardView({ resident: serverResident, project, apartment, do
           </h1>
         </div>
 
-        <div className="grid two-col">
-          <Card interactive>
-            <div style={{ display: "grid", gap: 18, padding: 24 }}>
-              <div className="asset-preview">
-                <Image src={apartment.renderFallbackUrl} unoptimized={apartment.renderFallbackUrl.endsWith(".svg")} alt="הדמיה של הדירה העתידית" fill sizes="(max-width: 900px) 100vw, 50vw" priority />
-                <span className="asset-preview-tag">תלת-ממד</span>
+        {apartment ? (
+          <div className="grid two-col">
+            <Card interactive>
+              <div style={{ display: "grid", gap: 18, padding: 24 }}>
+                <div className="asset-preview">
+                  <Image src={apartment.renderFallbackUrl} unoptimized={apartment.renderFallbackUrl.endsWith(".svg")} alt="הדמיה של הדירה העתידית" fill sizes="(max-width: 900px) 100vw, 50vw" priority />
+                  <span className="asset-preview-tag">תלת-ממד</span>
+                </div>
+                <LinkButton href="/apartment" variant="secondary">
+                  צפה בדירה המלאה ←
+                </LinkButton>
               </div>
-              <LinkButton href="/apartment" variant="secondary">
-                צפה בדירה המלאה ←
-              </LinkButton>
-            </div>
-          </Card>
+            </Card>
 
-          <Card>
-            <div style={{ display: "grid", gap: 18, padding: 24 }}>
-              <h2 className="section-title">מה אתה מקבל</h2>
-              <div className="grid two-col benefits-grid">
-                <Benefit label="שטח דירה" value={`${apartment.sizeAfter} מ״ר`} detail={`+${apartment.sizeAfter - apartment.sizeBefore} מ״ר`} />
-                <Benefit label="חדרים" value={`${apartment.roomsAfter}`} detail={`+${apartment.roomsAfter - apartment.roomsBefore} חדר`} />
-                <Benefit label="מרפסת" value={`${apartment.balconySize} מ״ר`} detail="מרפסת שמש חדשה" />
-                <Benefit label="תוספות" value="ממ״ד וחניה" detail="כלול בתמורה" />
+            <Card>
+              <div style={{ display: "grid", gap: 18, padding: 24 }}>
+                <h2 className="section-title">מה אתה מקבל</h2>
+                <div className="grid two-col benefits-grid">
+                  <Benefit label="שטח דירה" value={`${apartment.sizeAfter} מ״ר`} detail={`+${apartment.sizeAfter - apartment.sizeBefore} מ״ר`} />
+                  <Benefit label="חדרים" value={`${apartment.roomsAfter}`} detail={`+${apartment.roomsAfter - apartment.roomsBefore} חדר`} />
+                  {apartment.balcony ? <Benefit label="מרפסת" value={`${apartment.balconySize} מ״ר`} detail="מרפסת שמש חדשה" /> : null}
+                  {extras(apartment) ? <Benefit label="תוספות" value={extras(apartment)!} detail="כלול בתמורה" /> : null}
+                </div>
               </div>
-            </div>
-          </Card>
-        </div>
+            </Card>
+          </div>
+        ) : (
+          <ApartmentPending compact />
+        )}
 
         <Card>
           <div style={{ display: "grid", gap: 14, padding: 24 }}>
@@ -135,4 +141,10 @@ function Benefit({ label, value, detail }: { label: string; value: string; detai
       <span className="benefit-detail">{detail}</span>
     </div>
   );
+}
+
+/** "ממ״ד וחניה" etc. — only what this apartment actually includes. */
+function extras(apartment: ApartmentFuture) {
+  const items = [apartment.mamad ? "ממ״ד" : null, apartment.parking ? "חניה" : null].filter(Boolean);
+  return items.length ? items.join(" ו") : null;
 }
