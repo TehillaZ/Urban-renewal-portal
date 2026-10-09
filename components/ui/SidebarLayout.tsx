@@ -18,13 +18,15 @@ type SidebarLayoutProps = {
   brandHref: string;
   navLabel: string;
   navItems: SidebarNavItem[];
+  /** Shown between the brand and the nav, e.g. the developer's project picker. */
+  sidebarTop?: ReactNode;
   title: string;
   action?: ReactNode;
   children: ReactNode;
 };
 
 // Shared shell for the developer and admin panels: fixed sidebar on desktop, drawer on mobile.
-export function SidebarLayout({ brand, brandHref, navLabel, navItems, title, action, children }: SidebarLayoutProps) {
+export function SidebarLayout({ brand, brandHref, navLabel, navItems, sidebarTop, title, action, children }: SidebarLayoutProps) {
   const pathname = usePathname();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
@@ -41,6 +43,7 @@ export function SidebarLayout({ brand, brandHref, navLabel, navItems, title, act
         <Link className="brand" href={brandHref}>
           {brand}
         </Link>
+        {sidebarTop}
         <nav className="sidebar-nav" aria-label={navLabel}>
           {navItems.map((item) => (
             <div key={item.href}>

@@ -2,7 +2,8 @@
 
 import { createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { ACTIVE_PROJECT_COOKIE } from "@/lib/data/activeProject";
 import { getCurrentResident, getProject } from "@/lib/data/queries";
 import { dataSource } from "@/lib/data/source";
 import type { ResidentRow } from "@/lib/mock/data";
@@ -85,8 +86,21 @@ export async function resetDemoSignature(): Promise<ActionResult> {
   return { ok: true };
 }
 
-/** Developer adds a resident (the insert trigger logs an "invite" event). The email is the resident's login. */
-export async function addResident(input: ResidentRow): Promise<ActionResult<{ resident: ResidentRow }>> {
+/** Developer picks the project the developer screens work on (sidebar picker, opening a project). */
+export async function setActiveProject(projectId: string): Promise<ActionResult> {
+  if (dataSource === "mock") return { ok: true };
+
+  // Only remember projects this user can see (RLS); anything else would silently fall back to the first project.
+  const supabase = await supabaseUser();
+  const { data } = await supabase.from("projects").select("id").eq("id", projectId).maybeSingle();
+  if (!data) return { ok: false, error: "הפרויקט לא נמצא" };
+
+  (await cookies()).set(ACTIVE_PROJECT_COOKIE, projectId, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 365 });
+  return { ok: true };
+}
+
+/** Developer adds a resident to a project (the insert trigger logs an "invite" event). The email is the resident's login. */
+export async function addResident(input: ResidentRow, projectId: string): Promise<ActionResult<{ resident: ResidentRow }>> {
   const resident: ResidentRow = {
     name: input.name.trim(),
     phone: input.phone.trim(),
@@ -105,12 +119,11 @@ export async function addResident(input: ResidentRow): Promise<ActionResult<{ re
   }
   if (dataSource === "mock") return { ok: true, resident };
 
-  const project = await getProject();
   const supabase = await supabaseUser();
   const { data: building } = await supabase
     .from("buildings")
     .select("id")
-    .eq("project_id", project.id)
+    .eq("project_id", projectId)
     .eq("address", resident.building)
     .single();
   if (!building) return { ok: false, error: "הבניין לא נמצא" };

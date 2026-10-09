@@ -1,7 +1,9 @@
 "use client";
 
 import type { FormEvent } from "react";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { useActiveProject } from "@/components/developer/ActiveProject";
 import { DeveloperLayout } from "@/components/developer/DeveloperLayout";
 import { ResidentDirectory } from "@/components/developer/ResidentDirectory";
 import { ProjectTimeline } from "@/components/resident/ProjectTimeline";
@@ -11,7 +13,7 @@ import { Card } from "@/components/ui/Card";
 import { FilterChips } from "@/components/ui/FilterChips";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { Toast, useToast } from "@/components/ui/Toast";
-import { advanceProjectStage } from "@/lib/data/actions";
+import { advanceProjectStage, setActiveProject } from "@/lib/data/actions";
 import type { BuildingStats, ProjectSummary } from "@/lib/data/types";
 import type { DocumentItem, ResidentRow, TimelineStep } from "@/lib/mock/data";
 
@@ -36,6 +38,16 @@ export function ProjectDetailView({ project, documents, residents, buildings }: 
   const [projectName, setProjectName] = useState(project.name);
   const [timeline, setTimeline] = useState<TimelineStep[]>(project.timeline);
   const { toast, showToast } = useToast();
+  const router = useRouter();
+  const activeProjectId = useActiveProject()?.activeProjectId;
+
+  // Opening a project makes it the active one, so the dashboard, residents and documents screens follow it.
+  useEffect(() => {
+    if (activeProjectId === undefined || activeProjectId === project.id) return;
+    void setActiveProject(project.id).then((result) => {
+      if (result.ok) router.refresh();
+    });
+  }, [activeProjectId, project.id, router]);
 
   const currentIndex = timeline.findIndex((step) => step.current);
   const currentStage = timeline[currentIndex]?.stage ?? "מסירה";
@@ -86,7 +98,7 @@ export function ProjectDetailView({ project, documents, residents, buildings }: 
 
         <Card>
           <div style={{ padding: 24 }}>
-            {tab === "residents" ? <ResidentDirectory residents={residents} buildings={buildings} /> : null}
+            {tab === "residents" ? <ResidentDirectory projectId={project.id} residents={residents} buildings={buildings} /> : null}
 
             {tab === "documents" ? (
               <div style={{ display: "grid", gap: 14 }}>

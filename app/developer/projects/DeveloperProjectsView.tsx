@@ -27,17 +27,18 @@ const stageLabels: Record<string, string> = {
   signing: "חתימות",
 };
 
-export function DeveloperProjectsView({ project }: { project: ProjectData }) {
-  const [projects, setProjects] = useState<ProjectSummary[]>([
-    {
+export function DeveloperProjectsView({ projects: initialProjects }: { projects: ProjectData[] }) {
+  // "New project" still only adds a card in the browser; it is saved to the database in PLAN.md §15 step 2.
+  const [projects, setProjects] = useState<ProjectSummary[]>(
+    initialProjects.map((project) => ({
       id: project.id,
       name: project.name,
       stage: project.progressStage,
       totalResidents: project.totalResidents,
       signedCount: project.signedCount,
       signaturePercentage: project.signaturePercentage,
-    },
-  ]);
+    })),
+  );
   const [isModalOpen, setIsModalOpen] = useState(false);
   const { toast, showToast } = useToast();
 
@@ -77,7 +78,6 @@ export function DeveloperProjectsView({ project }: { project: ProjectData }) {
                 <Badge>שלב {project.stage}</Badge>
               </div>
               <ProgressBar value={project.signaturePercentage} label={`${project.signaturePercentage}% חתימות`} />
-              {/* All mock projects open the same detail screen. */}
               <Link className="button secondary" href={`/developer/projects/${project.id}`}>
                 פתח פרויקט ←
               </Link>

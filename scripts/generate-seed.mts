@@ -17,6 +17,25 @@ export const SEED_IDS = {
   company: "00000000-0000-4000-8000-000000000001",
   project: "00000000-0000-4000-8000-000000000101",
   demoResident: "00000000-0000-4000-8000-000000000301",
+  secondProject: "00000000-0000-4000-8000-000000000102",
+  secondBuilding: "00000000-0000-4000-8000-000000000211",
+};
+
+// A second, smaller project of the same company, so the developer's project picker has something to switch to.
+const secondProject = {
+  name: "מתחם הגפן",
+  status: "active",
+  progressStage: "תכנון",
+  timeline: ["תכנון", "היתר", "חתימות", "הריסה", "בנייה", "מסירה"].map((stage, index) => ({ stage, completed: false, ...(index === 0 ? { current: true } : {}) })),
+  building: { address: "הגפן 4", floors: 3 },
+  residents: [
+    { name: "דנה שמעוני", apt: "1", signed: true },
+    { name: "יוסי מזרחי", apt: "2", signed: true },
+    { name: "רחל פרידמן", apt: "3", signed: false },
+    { name: "משה אוחיון", apt: "4", signed: false },
+    { name: "ענבל קורן", apt: "5", signed: false },
+    { name: "אבי רוזן", apt: "6", signed: false },
+  ],
 };
 const buildingId = (index: number) => `00000000-0000-4000-8000-00000000020${index + 1}`;
 
@@ -101,9 +120,23 @@ lines.push(
 );
 lines.push("");
 
+lines.push(
+  `insert into public.projects (id, company_id, name, status, progress_stage, timeline) values (${sql(SEED_IDS.secondProject)}, ${sql(SEED_IDS.company)}, ${sql(secondProject.name)}, ${sql(secondProject.status)}, ${sql(secondProject.progressStage)}, ${json(secondProject.timeline)});`,
+  `insert into public.buildings (id, project_id, address, floors) values (${sql(SEED_IDS.secondBuilding)}, ${sql(SEED_IDS.secondProject)}, ${sql(secondProject.building.address)}, ${secondProject.building.floors});`,
+  "insert into public.residents (building_id, name, phone, apartment_number, signed, signed_at) values",
+  secondProject.residents
+    .map(
+      (resident, index) =>
+        `  (${sql(SEED_IDS.secondBuilding)}, ${sql(resident.name)}, ${sql(`052-7${String(100000 + index * 11).padStart(6, "0")}`)}, ${sql(resident.apt)}, ${resident.signed}, ${resident.signed ? `now() - interval '${5 + index} days'` : "null"})`,
+    )
+    .join(",\n") + ";",
+  "",
+);
+
 // Seeding fires the "resident added" trigger 50 times — start the audit log clean, and make sure totals are current.
 lines.push("delete from public.events;");
 lines.push(`select public.refresh_project_signature_stats(${sql(SEED_IDS.project)});`);
+lines.push(`select public.refresh_project_signature_stats(${sql(SEED_IDS.secondProject)});`);
 lines.push("");
 
 writeFileSync(new URL("../supabase/seed.sql", import.meta.url), lines.join("\n"));

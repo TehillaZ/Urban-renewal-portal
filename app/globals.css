@@ -354,6 +354,11 @@ button {
   display: none;
 }
 
+.project-picker {
+  margin-top: 24px;
+  font-size: 0.85rem;
+}
+
 .sidebar-nav {
   display: grid;
   gap: 10px;

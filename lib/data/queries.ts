@@ -1,4 +1,7 @@
 import "server-only";
+import { cookies } from "next/headers";
+import { cache } from "react";
+import { ACTIVE_PROJECT_COOKIE } from "@/lib/data/activeProject";
 import { dataSource } from "@/lib/data/source";
 import type { ApartmentFuture, BuildingStats, DeveloperStats, ProjectEvent, ProjectSummary } from "@/lib/data/types";
 import {
@@ -51,23 +54,68 @@ export async function getCurrentResident(): Promise<Resident> {
   };
 }
 
-export async function getProject(projectId?: string): Promise<ProjectSummary> {
-  if (dataSource === "mock") return { ...mockProject, timeline: mockProject.timeline as TimelineStep[] };
+const PROJECT_COLUMNS = "id, name, status, progress_stage, timeline, total_residents, signed_count, signature_percentage";
 
-  const query = (await supabaseUser()).from("projects").select("id, name, status, progress_stage, timeline, total_residents, signed_count, signature_percentage");
+type ProjectRow = {
+  id: string;
+  name: string;
+  status: string;
+  progress_stage: string;
+  timeline: unknown;
+  total_residents: number;
+  signed_count: number;
+  signature_percentage: number | string;
+};
+
+function toProjectSummary(row: ProjectRow): ProjectSummary {
+  return {
+    id: row.id,
+    name: row.name,
+    status: row.status,
+    progressStage: row.progress_stage,
+    timeline: row.timeline as TimelineStep[],
+    totalResidents: row.total_residents,
+    signedCount: row.signed_count,
+    signaturePercentage: Math.round(Number(row.signature_percentage)),
+  };
+}
+
+const mockProjectSummary = (): ProjectSummary => ({ ...mockProject, timeline: mockProject.timeline as TimelineStep[] });
+
+export async function getProject(projectId?: string): Promise<ProjectSummary> {
+  if (dataSource === "mock") return mockProjectSummary();
+
+  const query = (await supabaseUser()).from("projects").select(PROJECT_COLUMNS);
   const { data, error } = await (projectId ? query.eq("id", projectId) : query.order("created_at").limit(1)).single();
   if (error || !data) fail("project", error);
+  return toProjectSummary(data as ProjectRow);
+}
 
-  return {
-    id: data.id,
-    name: data.name,
-    status: data.status,
-    progressStage: data.progress_stage,
-    timeline: data.timeline as TimelineStep[],
-    totalResidents: data.total_residents,
-    signedCount: data.signed_count,
-    signaturePercentage: Math.round(Number(data.signature_percentage)),
-  };
+/** Every project the logged-in user may see (RLS: a developer's company projects; an admin's are all), oldest first. */
+export const getProjects = cache(async (): Promise<ProjectSummary[]> => {
+  if (dataSource === "mock") return [mockProjectSummary()];
+
+  const supabase = await supabaseUser();
+  const { data, error } = await supabase.from("projects").select(PROJECT_COLUMNS).order("created_at").order("name");
+  if (error || !data) fail("projects", error);
+  return (data as ProjectRow[]).map(toProjectSummary);
+});
+
+/**
+ * The project the developer screens work on: the one picked in the sidebar (cookie), or the first project when the
+ * cookie is missing or points at a project this user can no longer see. Null when there are no projects at all.
+ */
+export const findActiveProject = cache(async (): Promise<ProjectSummary | null> => {
+  const projects = await getProjects();
+  const activeId = (await cookies()).get(ACTIVE_PROJECT_COOKIE)?.value;
+  return projects.find((item) => item.id === activeId) ?? projects[0] ?? null;
+});
+
+/** The active project, for screens that need one. */
+export async function getActiveProject(): Promise<ProjectSummary> {
+  const project = await findActiveProject();
+  if (!project) fail("project", null);
+  return project;
 }
 
 export async function getApartmentFuture(residentId: string): Promise<ApartmentFuture> {

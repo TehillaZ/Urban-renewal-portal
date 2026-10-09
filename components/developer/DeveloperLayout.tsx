@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { ProjectPicker } from "@/components/developer/ActiveProject";
 import { BrandMark } from "@/components/ui/BrandMark";
 import { SidebarLayout } from "@/components/ui/SidebarLayout";
 import { mockCompany } from "@/lib/mock/data";
@@ -24,6 +25,7 @@ export function DeveloperLayout({ children, title, action }: DeveloperLayoutProp
       brandHref="/developer"
       navLabel="ניווט יזם"
       navItems={navItems}
+      sidebarTop={<ProjectPicker />}
       title={title}
       action={action}
     >

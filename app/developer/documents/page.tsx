@@ -1,9 +1,9 @@
 import { DeveloperDocumentsView } from "@/app/developer/documents/DeveloperDocumentsView";
-import { getDocuments, getProject } from "@/lib/data/queries";
+import { getActiveProject, getDocuments } from "@/lib/data/queries";
 
 export const dynamic = "force-dynamic";
 
 export default async function DeveloperDocumentsPage() {
-  const project = await getProject();
+  const project = await getActiveProject();
   return <DeveloperDocumentsView documents={await getDocuments(project.id)} projectName={project.name} />;
 }

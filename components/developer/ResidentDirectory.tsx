@@ -22,20 +22,22 @@ const statusOptions: { value: StatusFilter; label: string }[] = [
 type BuildingOption = { id: string; address: string };
 
 type ResidentDirectoryProps = {
+  projectId: string;
   residents: ResidentRow[];
   buildings: BuildingOption[];
   initialBuilding?: string;
 };
 
 // Searchable resident list. Adds/edits go through server actions (Supabase) and update the list optimistically.
-export function ResidentDirectory({ residents, buildings, initialBuilding = "all" }: ResidentDirectoryProps) {
+export function ResidentDirectory({ projectId, residents, buildings, initialBuilding = "all" }: ResidentDirectoryProps) {
   const { variant } = useMockSession();
   const isEmpty = variant === "empty";
 
-  // Remount when the dev-toolbar "empty" state flips, so the list resets.
+  // Remount when the project changes or the dev-toolbar "empty" state flips, so the list resets.
   return (
     <DirectoryContent
-      key={isEmpty ? "empty" : "seeded"}
+      key={`${projectId}-${isEmpty ? "empty" : "seeded"}`}
+      projectId={projectId}
       initialResidents={isEmpty ? [] : residents}
       buildings={buildings}
       initialBuilding={initialBuilding}
@@ -44,10 +46,12 @@ export function ResidentDirectory({ residents, buildings, initialBuilding = "all
 }
 
 function DirectoryContent({
+  projectId,
   initialResidents,
   buildings,
   initialBuilding,
 }: {
+  projectId: string;
   initialResidents: ResidentRow[];
   buildings: BuildingOption[];
   initialBuilding: string;
@@ -82,7 +86,7 @@ function DirectoryContent({
       building: String(formData.get("building") ?? ""),
       apt: String(formData.get("apt") ?? ""),
       signed: false,
-    });
+    }, projectId);
     setIsSaving(false);
 
     if (!result.ok) {
