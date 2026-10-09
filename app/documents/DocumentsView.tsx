@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { logDocumentView } from "@/lib/data/actions";
 import { FloorPlan } from "@/components/resident/FloorPlan";
 import { ResidentLayout } from "@/components/resident/ResidentLayout";
 import { Badge } from "@/components/ui/Badge";
@@ -9,23 +10,24 @@ import { Card } from "@/components/ui/Card";
 import { Modal } from "@/components/ui/Modal";
 import { useResidentStatus } from "@/components/resident/useResidentStatus";
 import type { ApartmentFuture } from "@/lib/data/types";
-import { mockAgreementSections, mockFaq, type DocumentItem, type Resident } from "@/lib/mock/data";
+import type { DocumentItem, Resident } from "@/lib/mock/data";
 import { formatHebrewDate, useMockSession } from "@/lib/mock/session";
 
 const typeIcons: Record<DocumentItem["type"], string> = {
   agreement: "§",
   plan: "◰",
   info: "?",
+  other: "▤",
 };
 
 type DocumentsViewProps = {
   documents: DocumentItem[];
   resident: Resident;
-  apartment: ApartmentFuture;
-  projectName: string;
+  /** Null until the developer sets up this resident's future apartment. */
+  apartment: ApartmentFuture | null;
 };
 
-export function DocumentsView({ documents: serverDocuments, resident: serverResident, apartment, projectName }: DocumentsViewProps) {
+export function DocumentsView({ documents: serverDocuments, resident: serverResident, apartment }: DocumentsViewProps) {
   const { variant } = useMockSession();
   const { resident, isSigned } = useResidentStatus(serverResident);
   const [openDocument, setOpenDocument] = useState<DocumentItem | null>(null);
@@ -57,7 +59,10 @@ export function DocumentsView({ documents: serverDocuments, resident: serverResi
           <div className="grid">
             {documents.map((document) => (
               <Card key={document.id} interactive>
-                <button type="button" className="document-card" onClick={() => setOpenDocument(document)}>
+                <button type="button" className="document-card" onClick={() => {
+                    setOpenDocument(document);
+                    void logDocumentView(document.id);
+                  }}>
                   <span className={`document-icon ${document.type}`} aria-hidden="true">
                     {typeIcons[document.type]}
                   </span>
@@ -89,7 +94,7 @@ export function DocumentsView({ documents: serverDocuments, resident: serverResi
           }
         >
           <div className="pdf-page" tabIndex={0} aria-label={`תוכן המסמך ${openDocument.title}`}>
-            <DocumentContent document={openDocument} apartment={apartment} projectName={projectName} />
+            <DocumentContent document={openDocument} apartment={apartment} />
             {openDocument.requiresSignature && isSigned ? (
               <p className="signed-stamp">נחתם דיגיטלית ע״י {resident.name} · {formatHebrewDate(resident.signedAt)}</p>
             ) : null}
@@ -100,43 +105,27 @@ export function DocumentsView({ documents: serverDocuments, resident: serverResi
   );
 }
 
-// Mock stand-in for the PDF viewer; UI-6 swaps this for an iframe with a signed Storage URL.
-function DocumentContent({ document, apartment, projectName }: { document: DocumentItem; apartment: ApartmentFuture; projectName: string }) {
-  if (document.type === "agreement") {
-    return (
-      <>
-        <h3 className="pdf-title">הסכם פינוי-בינוי — {projectName}</h3>
-        {mockAgreementSections.map((section) => (
-          <section key={section.title}>
-            <h4>{section.title}</h4>
-            <p>{section.body}</p>
-          </section>
-        ))}
-      </>
-    );
-  }
-
-  if (document.type === "plan") {
-    return (
-      <>
-        <h3 className="pdf-title">תוכנית דירה עתידית</h3>
-        <p>
-          {apartment.sizeAfter} מ״ר · {apartment.roomsAfter} חדרים · מרפסת {apartment.balconySize} מ״ר
-        </p>
-        <FloorPlan rooms={apartment.rooms} openings={apartment.openings} />
-      </>
-    );
-  }
-
+// The document text as the developer wrote it (sections). A plan also draws the resident's own floor plan.
+function DocumentContent({ document, apartment }: { document: DocumentItem; apartment: ApartmentFuture | null }) {
   return (
     <>
-      <h3 className="pdf-title">שאלות ותשובות</h3>
-      {mockFaq.map((item) => (
-        <section key={item.q}>
-          <h4>{item.q}</h4>
-          <p>{item.a}</p>
+      <h3 className="pdf-title">{document.title}</h3>
+      {document.type === "plan" && !apartment ? <p className="muted">שרטוט הדירה שלך יופיע כאן אחרי שהחברה היזמית תגדיר את הדירה העתידית.</p> : null}
+      {document.type === "plan" && apartment ? (
+        <>
+          <p>
+            {apartment.sizeAfter} מ״ר · {apartment.roomsAfter} חדרים · מרפסת {apartment.balconySize} מ״ר
+          </p>
+          <FloorPlan rooms={apartment.rooms} openings={apartment.openings} />
+        </>
+      ) : null}
+      {document.content.map((section, index) => (
+        <section key={index}>
+          {section.title ? <h4>{section.title}</h4> : null}
+          {section.body ? <p>{section.body}</p> : null}
         </section>
       ))}
+      {document.type !== "plan" && document.content.length === 0 ? <p className="muted">המסמך עדיין ריק.</p> : null}
     </>
   );
 }

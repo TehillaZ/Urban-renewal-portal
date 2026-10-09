@@ -125,7 +125,7 @@ export function DeveloperDashboardView({ project, stats, buildings, events }: De
         <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
           <LinkButton href="/developer/residents">+ הוסף דייר</LinkButton>
           <LinkButton href="/developer/documents" variant="secondary">
-            העלה מסמך
+            הוסף מסמך
           </LinkButton>
           <Button variant="secondary" onClick={() => setIsUpdateOpen(true)}>
             שלח עדכון לדיירים

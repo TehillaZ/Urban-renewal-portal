@@ -1,15 +1,11 @@
 import { DocumentsView } from "@/app/documents/DocumentsView";
-import { getApartmentFuture, getCurrentResident, getDocuments, getProject } from "@/lib/data/queries";
+import { findApartmentFuture, getCurrentResident, getDocuments } from "@/lib/data/queries";
 
 export const dynamic = "force-dynamic";
 
 export default async function DocumentsPage() {
   const resident = await getCurrentResident();
-  const [documents, apartment, project] = await Promise.all([
-    getDocuments(resident.projectId),
-    getApartmentFuture(resident.id),
-    getProject(resident.projectId),
-  ]);
+  const [documents, apartment] = await Promise.all([getDocuments(resident.projectId), findApartmentFuture(resident.id)]);
 
-  return <DocumentsView documents={documents} resident={resident} apartment={apartment} projectName={project.name} />;
+  return <DocumentsView documents={documents} resident={resident} apartment={apartment} />;
 }

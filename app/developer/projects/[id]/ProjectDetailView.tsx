@@ -126,7 +126,7 @@ export function ProjectDetailView({ project, documents, residents, buildings, in
                 <div className="row-between">
                   <h2 style={{ margin: 0 }}>מסמכי פרויקט</h2>
                   <LinkButton href="/developer/documents" variant="secondary">
-                    העלאת מסמך
+                    ניהול מסמכים
                   </LinkButton>
                 </div>
                 <div className="grid three-col">

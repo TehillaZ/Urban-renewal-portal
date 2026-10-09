@@ -5,5 +5,5 @@ export const dynamic = "force-dynamic";
 
 export default async function DeveloperDocumentsPage() {
   const project = await getActiveProject();
-  return <DeveloperDocumentsView documents={await getDocuments(project.id)} projectName={project.name} />;
+  return <DeveloperDocumentsView key={project.id} projectId={project.id} projectName={project.name} documents={await getDocuments(project.id)} />;
 }

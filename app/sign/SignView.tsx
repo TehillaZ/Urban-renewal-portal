@@ -10,12 +10,14 @@ import { Button, LinkButton } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { useResidentStatus } from "@/components/resident/useResidentStatus";
 import { signAgreement } from "@/lib/data/actions";
-import { mockAgreementSections, type Resident } from "@/lib/mock/data";
+import type { DocumentItem, Resident } from "@/lib/mock/data";
 import { formatHebrewDate, useMockSession } from "@/lib/mock/session";
 
 type Step = "form" | "submitting" | "success";
 
-export function SignView({ resident: serverResident, projectName }: { resident: Resident; projectName: string }) {
+type SignViewProps = { resident: Resident; projectName: string; agreement: DocumentItem | null };
+
+export function SignView({ resident: serverResident, projectName, agreement }: SignViewProps) {
   const router = useRouter();
   const { markSigned } = useMockSession();
   const { resident, isSigned } = useResidentStatus(serverResident);
@@ -91,6 +93,20 @@ export function SignView({ resident: serverResident, projectName }: { resident: 
     );
   }
 
+  if (!agreement || agreement.content.length === 0) {
+    return (
+      <ResidentLayout active="sign">
+        <Card>
+          <div className="sign-result">
+            <h1 className="section-title">ההסכם עדיין לא מוכן לחתימה</h1>
+            <p className="muted">נעדכן אותך ברגע שהחברה היזמית תפרסם את ההסכם.</p>
+            <LinkButton href="/dashboard">חזרה לדשבורד</LinkButton>
+          </div>
+        </Card>
+      </ResidentLayout>
+    );
+  }
+
   const canSubmit = accepted && hasSignature && step === "form";
 
   return (
@@ -103,9 +119,11 @@ export function SignView({ resident: serverResident, projectName }: { resident: 
 
         <Card>
           <div style={{ display: "grid", gap: 16, padding: 24 }}>
-            <h2 style={{ margin: 0 }}>הסכם פינוי-בינוי — פרויקט &quot;{projectName}&quot;</h2>
+            <h2 style={{ margin: 0 }}>
+              {agreement.title} — פרויקט &quot;{projectName}&quot;
+            </h2>
             <div className="agreement-scroll" tabIndex={0} aria-label="טקסט ההסכם">
-              {mockAgreementSections.map((section) => (
+              {agreement.content.map((section) => (
                 <section key={section.title}>
                   <h3>{section.title}</h3>
                   <p>{section.body}</p>

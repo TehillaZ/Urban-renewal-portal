@@ -6,10 +6,11 @@ import { cookies, headers } from "next/headers";
 import { requireAccount } from "@/lib/auth/session";
 import { ACTIVE_PROJECT_COOKIE } from "@/lib/data/activeProject";
 import { BUILDING_STATUSES, MAX_FLOORS, type BuildingStatus } from "@/lib/data/buildingStatus";
+import { DOCUMENT_LIMITS, DOCUMENT_TYPES } from "@/lib/data/documentTypes";
 import { PROJECT_STAGES, SIGNATURE_TARGETS, STARTING_STAGES } from "@/lib/data/projectStages";
 import { getCurrentResident, getProject } from "@/lib/data/queries";
 import { dataSource } from "@/lib/data/source";
-import type { ResidentRow } from "@/lib/mock/data";
+import type { DocumentItem, ResidentRow } from "@/lib/mock/data";
 import { supabaseAdmin, supabaseUser } from "@/lib/supabase/server";
 
 type ActionResult<T = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -40,21 +41,25 @@ export async function signAgreement(signatureDataUrl: string): Promise<ActionRes
   const supabase = await supabaseUser();
   const { data: agreement } = await supabase
     .from("documents")
-    .select("id")
+    .select("id, content")
     .eq("project_id", resident.projectId)
     .eq("type", "agreement")
+    .order("sort_order")
     .limit(1)
     .maybeSingle();
+  if (!agreement) return { ok: false, error: "עדיין אין הסכם לחתימה בפרויקט" };
 
   const requestHeaders = await headers();
   const signedAt = new Date().toISOString();
   const { error } = await supabase.from("signatures").insert({
     resident_id: resident.id,
-    document_id: agreement?.id ?? null,
+    document_id: agreement.id,
     signed_at: signedAt,
     signature_data: {
       image: signatureDataUrl,
       sha256: createHash("sha256").update(signatureDataUrl).digest("hex"),
+      // Fingerprint of the agreement text as the resident saw it, so a later edit can't be passed off as what was signed.
+      agreement_sha256: createHash("sha256").update(JSON.stringify(agreement.content)).digest("hex"),
     },
     ip_address: requestHeaders.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null,
     user_agent: requestHeaders.get("user-agent"),
@@ -387,6 +392,133 @@ export async function setResidentSigned(residentId: string, signed: boolean): Pr
 
   refreshAll();
   return { ok: true };
+}
+
+type DocumentInput = Omit<DocumentItem, "id">;
+
+function cleanDocumentInput(input: DocumentInput): DocumentInput | null {
+  const document: DocumentInput = {
+    title: input.title.trim(),
+    type: input.type,
+    description: input.description.trim(),
+    requiresSignature: Boolean(input.requiresSignature),
+    content: input.content
+      .map((section) => ({ title: section.title.trim(), body: section.body.trim() }))
+      .filter((section) => section.title || section.body),
+  };
+  const valid =
+    document.title.length >= 2 &&
+    document.title.length <= DOCUMENT_LIMITS.title &&
+    document.description.length <= DOCUMENT_LIMITS.description &&
+    DOCUMENT_TYPES.some((item) => item.value === document.type) &&
+    document.content.length <= DOCUMENT_LIMITS.sections &&
+    document.content.every(
+      (section) => section.title.length <= DOCUMENT_LIMITS.sectionTitle && section.body.length <= DOCUMENT_LIMITS.sectionBody,
+    );
+  return valid ? document : null;
+}
+
+/** The resident signs "the agreement", so a project may have only one document of that type. */
+async function agreementTaken(projectId: string, exceptDocumentId?: string) {
+  const supabase = await supabaseUser();
+  let query = supabase.from("documents").select("id", { count: "exact", head: true }).eq("project_id", projectId).eq("type", "agreement");
+  if (exceptDocumentId) query = query.neq("id", exceptDocumentId);
+  const { count } = await query;
+  return Boolean(count);
+}
+
+const AGREEMENT_EXISTS = "לפרויקט כבר יש מסמך הסכם — אפשר לערוך אותו";
+
+/** Developer writes a new document for a project (text sections, no file). The insert trigger logs it. */
+export async function createDocument(projectId: string, input: DocumentInput): Promise<ActionResult<{ document: DocumentItem }>> {
+  const clean = cleanDocumentInput(input);
+  if (!clean) return { ok: false, error: "פרטי המסמך אינם תקינים" };
+  const document: DocumentItem = { id: randomUUID(), ...clean };
+  if (dataSource === "mock") return { ok: true, document };
+  if (document.type === "agreement" && (await agreementTaken(projectId))) return { ok: false, error: AGREEMENT_EXISTS };
+
+  const supabase = await supabaseUser();
+  // New documents go last in the resident's list.
+  const { count } = await supabase.from("documents").select("id", { count: "exact", head: true }).eq("project_id", projectId);
+  const { error } = await supabase.from("documents").insert({
+    id: document.id,
+    project_id: projectId,
+    title: document.title,
+    type: document.type,
+    description: document.description,
+    requires_signature: document.requiresSignature,
+    content: document.content,
+    sort_order: count ?? 0,
+  });
+  if (error) return { ok: false, error: "שמירת המסמך נכשלה" };
+
+  refreshAll();
+  return { ok: true, document };
+}
+
+/** Developer edits a document's details or text. */
+export async function updateDocument(documentId: string, projectId: string, input: DocumentInput): Promise<ActionResult<{ document: DocumentItem }>> {
+  const clean = cleanDocumentInput(input);
+  if (!clean) return { ok: false, error: "פרטי המסמך אינם תקינים" };
+  const document: DocumentItem = { id: documentId, ...clean };
+  if (dataSource === "mock") return { ok: true, document };
+  if (document.type === "agreement" && (await agreementTaken(projectId, documentId))) return { ok: false, error: AGREEMENT_EXISTS };
+
+  const supabase = await supabaseUser();
+  const { data, error } = await supabase
+    .from("documents")
+    .update({
+      title: document.title,
+      type: document.type,
+      description: document.description,
+      requires_signature: document.requiresSignature,
+      content: document.content,
+    })
+    .eq("id", documentId)
+    .select("id");
+  if (error || !data.length) return { ok: false, error: "שמירת המסמך נכשלה" };
+
+  refreshAll();
+  return { ok: true, document };
+}
+
+/** Developer deletes a document — not one that residents already signed (the signatures point to it). */
+export async function deleteDocument(documentId: string): Promise<ActionResult> {
+  if (dataSource === "mock") return { ok: true };
+
+  const supabase = await supabaseUser();
+  const { count, error: countError } = await supabase
+    .from("signatures")
+    .select("id", { count: "exact", head: true })
+    .eq("document_id", documentId);
+  if (countError) return { ok: false, error: "מחיקת המסמך נכשלה" };
+  if (count) return { ok: false, error: "דיירים כבר חתמו על המסמך — אפשר לערוך אותו, לא למחוק" };
+
+  const { data, error } = await supabase.from("documents").delete().eq("id", documentId).select("id");
+  if (error || !data.length) return { ok: false, error: "מחיקת המסמך נכשלה" };
+
+  refreshAll();
+  return { ok: true };
+}
+
+/** Resident opened a document: logged as "view_document". Residents can't write events, so after the RLS check the server logs it. */
+export async function logDocumentView(documentId: string): Promise<void> {
+  if (dataSource === "mock") return;
+
+  const resident = await getCurrentResident();
+  const { data: document } = await (await supabaseUser())
+    .from("documents")
+    .select("id, title, project_id")
+    .eq("id", documentId)
+    .maybeSingle();
+  if (!document) return;
+
+  await supabaseAdmin().from("events").insert({
+    project_id: document.project_id,
+    type: "view_document",
+    description: `${resident.name} צפה/תה במסמך "${document.title}"`,
+    metadata: { resident_id: resident.id, document_id: document.id },
+  });
 }
 
 /** Developer moves the project to its next stage (the projects trigger logs a stage_change event). */

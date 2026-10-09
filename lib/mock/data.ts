@@ -15,12 +15,17 @@ export type TimelineStep = {
   current?: boolean;
 };
 
+export type DocumentSection = { title: string; body: string };
+
 export type DocumentItem = {
   id: string;
   title: string;
-  type: "agreement" | "plan" | "info";
+  type: "agreement" | "plan" | "info" | "other";
+  /** One-line plain-language explanation shown on the document card. */
   description: string;
   requiresSignature?: boolean;
+  /** The document text, written by the developer in the app (no PDF files). */
+  content: DocumentSection[];
 };
 
 export const mockCompany = {
@@ -186,18 +191,21 @@ export const mockDocuments: DocumentItem[] = [
     type: "agreement",
     description: "המסמך המשפטי המרכזי — קרא בעיון לפני חתימה",
     requiresSignature: true,
+    content: mockAgreementSections,
   },
   {
     id: "d2",
     title: "תוכנית דירה עתידית",
     type: "plan",
     description: "שרטוט הדירה החדשה שלך — גודל, חדרים, מרפסת",
+    content: [],
   },
   {
     id: "d3",
     title: "מידע כללי על הפרויקט",
     type: "info",
     description: "שאלות ותשובות נפוצות על תהליך הפינוי-בינוי",
+    content: mockFaq.map((item) => ({ title: item.q, body: item.a })),
   },
 ];
 

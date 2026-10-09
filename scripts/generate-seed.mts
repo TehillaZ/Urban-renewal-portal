@@ -101,10 +101,10 @@ lines.push(
   "",
 );
 
-lines.push("insert into public.documents (project_id, title, type, description, requires_signature, sort_order) values");
+lines.push("insert into public.documents (project_id, title, type, description, requires_signature, content, sort_order) values");
 lines.push(
   mockDocuments
-    .map((doc, index) => `  (${sql(SEED_IDS.project)}, ${sql(doc.title)}, ${sql(doc.type)}, ${sql(doc.description)}, ${Boolean(doc.requiresSignature)}, ${index})`)
+    .map((doc, index) => `  (${sql(SEED_IDS.project)}, ${sql(doc.title)}, ${sql(doc.type)}, ${sql(doc.description)}, ${Boolean(doc.requiresSignature)}, ${json(doc.content)}, ${index})`)
     .join(",\n") + ";",
 );
 lines.push("");

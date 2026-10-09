@@ -124,11 +124,19 @@ export async function getActiveProject(): Promise<ProjectSummary> {
 }
 
 export async function getApartmentFuture(residentId: string): Promise<ApartmentFuture> {
+  const apartment = await findApartmentFuture(residentId);
+  if (!apartment) fail("future apartment", null);
+  return apartment;
+}
+
+/** The resident's future apartment, or null while the developer hasn't set it up yet. */
+export async function findApartmentFuture(residentId: string): Promise<ApartmentFuture | null> {
   if (dataSource === "mock") return mockApartmentFuture;
 
   const supabase = await supabaseUser();
-  const { data, error } = await supabase.from("apartments_future").select("*").eq("resident_id", residentId).single();
-  if (error || !data) fail("future apartment", error);
+  const { data, error } = await supabase.from("apartments_future").select("*").eq("resident_id", residentId).maybeSingle();
+  if (error) fail("future apartment", error);
+  if (!data) return null;
 
   return {
     sizeBefore: Number(data.size_before),
@@ -152,7 +160,7 @@ export async function getDocuments(projectId: string): Promise<DocumentItem[]> {
   const supabase = await supabaseUser();
   const { data, error } = await supabase
     .from("documents")
-    .select("id, title, type, description, requires_signature")
+    .select("id, title, type, description, requires_signature, content")
     .eq("project_id", projectId)
     .order("sort_order");
   if (error || !data) fail("documents", error);
@@ -163,6 +171,7 @@ export async function getDocuments(projectId: string): Promise<DocumentItem[]> {
     type: row.type,
     description: row.description,
     requiresSignature: row.requires_signature,
+    content: row.content as DocumentItem["content"],
   }));
 }
 
