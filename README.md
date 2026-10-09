@@ -95,6 +95,12 @@ EMAIL_FROM="Renewal <login@your-domain.com>"   # optional; default onboarding@re
   The link needs Supabase → Authentication → **URL Configuration** → Redirect URLs `http://localhost:3000/**`
   (and your Vercel URL).
 
+**Picking a role at login (demo)**
+Emails listed in `MULTI_ROLE_EMAILS` (comma-separated, set in Vercel and/or `.env.local`) get a "היכנס בתור" picker
+(resident / developer / admin) next to the code field. The pick is applied after the code is verified: developer/admin
+upsert the `staff` row (developer → first company); resident removes it and uses the email's resident row, or takes the
+first unsigned resident with no email. One role at a time per email: log out and log in again to switch.
+
 **Demo notes**
 - Sign on `/sign` as a resident → the project % goes up and the developer dashboard shows the event under "פעילות אחרונה".
 - Dev toolbar → **↺ reset signature** (logged in as a resident) undoes your signature so it can be signed again.

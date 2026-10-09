@@ -2,7 +2,7 @@
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { roleHome } from "@/lib/auth/roles";
+import { roleHome, type Role } from "@/lib/auth/roles";
 import { linkAccount } from "@/lib/auth/session";
 import { dataSource } from "@/lib/data/source";
 import { emailConfigured, sendEmail } from "@/lib/email/send";
@@ -13,7 +13,50 @@ type ActionResult<T = object> = ({ ok: true } & T) | { ok: false; error: string 
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/** Emails allowed to pick their role at login (MULTI_ROLE_EMAILS, comma-separated) — for demoing all three roles. */
+function canPickRole(email: string) {
+  return (process.env.MULTI_ROLE_EMAILS ?? "")
+    .split(",")
+    .map((entry) => entry.trim().toLowerCase())
+    .includes(email);
+}
+
+/**
+ * Registers a multi-role email for the picked role, so linkAccount (which reads staff first, then residents) gives it
+ * that role. As a resident it uses its existing resident row, or takes the first unsigned resident with no email.
+ */
+async function assignPickedRole(email: string, role: Role): Promise<boolean> {
+  const admin = supabaseAdmin();
+  if (role === "resident") {
+    const { error: staffError } = await admin.from("staff").delete().eq("email", email);
+    if (staffError) return false;
+    const { data: existing } = await admin.from("residents").select("id").eq("email", email).maybeSingle();
+    if (existing) return true;
+    const { data: resident } = await admin
+      .from("residents")
+      .select("id")
+      .is("email", null)
+      .eq("signed", false)
+      .order("created_at")
+      .limit(1)
+      .maybeSingle();
+    if (!resident) return false;
+    const { error } = await admin.from("residents").update({ email }).eq("id", resident.id);
+    return !error;
+  }
+
+  let companyId: string | null = null;
+  if (role === "developer") {
+    const { data: company } = await admin.from("companies").select("id").order("created_at").limit(1).maybeSingle();
+    if (!company) return false;
+    companyId = company.id;
+  }
+  const { error } = await admin.from("staff").upsert({ email, role, company_id: companyId });
+  return !error;
+}
+
 async function isRegisteredEmail(email: string) {
+  if (canPickRole(email)) return true;
   const admin = supabaseAdmin();
   const [staff, resident] = await Promise.all([
     admin.from("staff").select("email").eq("email", email).maybeSingle(),
@@ -61,7 +104,8 @@ async function claimLoginEmailSend(email: string): Promise<string | null> {
 }
 
 // devCode is only ever set in local development, when the email could not be sent.
-type LoginCodeResult = ActionResult<{ devCode?: string }>;
+// canPickRole tells the login screen to show the role picker (MULTI_ROLE_EMAILS).
+type LoginCodeResult = ActionResult<{ devCode?: string; canPickRole?: boolean }>;
 
 /** Step 1: email a one-time login code (and link) — only to emails a developer/admin registered, within the limits above. */
 export async function requestLoginCode(rawEmail: string): Promise<LoginCodeResult> {
@@ -74,9 +118,12 @@ export async function requestLoginCode(rawEmail: string): Promise<LoginCodeResul
   if (limitError) return { ok: false, error: limitError };
 
   const origin = (await headers()).get("origin") ?? "";
-  if (emailConfigured()) return sendOwnLoginEmail(email, origin);
+  const result = emailConfigured() ? await sendOwnLoginEmail(email, origin) : await sendSupabaseLoginEmail(email, origin);
+  return result.ok && canPickRole(email) ? { ...result, canPickRole: true } : result;
+}
 
-  // No Resend key: Supabase emails the login itself (its free-plan template has only the link, no code).
+/** No Resend key: Supabase emails the login itself (its free-plan template has only the link, no code). */
+async function sendSupabaseLoginEmail(email: string, origin: string): Promise<LoginCodeResult> {
   const supabase = await supabaseUser();
   const { error } = await supabase.auth.signInWithOtp({
     email,
@@ -112,12 +159,20 @@ async function sendOwnLoginEmail(email: string, origin: string): Promise<LoginCo
   return { ok: true };
 }
 
-/** Step 2: check the code, start the session (cookies) and send the user to their role's home screen. */
-export async function verifyLoginCode(rawEmail: string, code: string): Promise<ActionResult<{ home: string }>> {
+/**
+ * Step 2: check the code, start the session (cookies) and send the user to their role's home screen.
+ * A MULTI_ROLE_EMAILS email also passes the role it picked; it is applied only after the code checks out.
+ */
+export async function verifyLoginCode(rawEmail: string, code: string, pickedRole?: Role): Promise<ActionResult<{ home: string }>> {
   const email = rawEmail.trim().toLowerCase();
   const supabase = await supabaseUser();
   const { data, error } = await supabase.auth.verifyOtp({ email, token: code.trim(), type: "email" });
   if (error || !data.user) return { ok: false, error: "קוד שגוי או שפג תוקפו" };
+
+  if (pickedRole && Object.hasOwn(roleHome, pickedRole) &&canPickRole(email) && !(await assignPickedRole(email, pickedRole))) {
+    await supabase.auth.signOut();
+    return { ok: false, error: "לא ניתן להיכנס בתפקיד הזה כרגע" };
+  }
 
   const role = await linkAccount(data.user.id, email);
   if (!role) {

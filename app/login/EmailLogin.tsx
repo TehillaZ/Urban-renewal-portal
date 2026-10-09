@@ -7,6 +7,7 @@ import { BrandMark } from "@/components/ui/BrandMark";
 import { Card } from "@/components/ui/Card";
 import { OtpInput } from "@/components/ui/OtpInput";
 import { requestLoginCode, verifyLoginCode } from "@/lib/auth/actions";
+import type { Role } from "@/lib/auth/roles";
 import { mockCompany } from "@/lib/mock/data";
 
 // Must match Supabase → Authentication → Sign In / Providers → Email → "Email OTP Length".
@@ -21,6 +22,9 @@ export function EmailLogin({ initialError = "" }: { initialError?: string }) {
   const [isLoading, setIsLoading] = useState(false);
   // Local dev only: the email couldn't be sent (Resend test mode), so the server returned the code to show here.
   const [devCode, setDevCode] = useState("");
+  // Emails in MULTI_ROLE_EMAILS pick the role they enter as.
+  const [canPickRole, setCanPickRole] = useState(false);
+  const [role, setRole] = useState<Role>("resident");
 
   async function handleSendCode(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -35,6 +39,7 @@ export function EmailLogin({ initialError = "" }: { initialError?: string }) {
     }
     setCode("");
     setDevCode(result.devCode ?? "");
+    setCanPickRole(Boolean(result.canPickRole));
     setStep("code");
   }
 
@@ -42,7 +47,7 @@ export function EmailLogin({ initialError = "" }: { initialError?: string }) {
     event.preventDefault();
     setError("");
     setIsLoading(true);
-    const result = await verifyLoginCode(email, code);
+    const result = await verifyLoginCode(email, code, canPickRole ? role : undefined);
 
     if (!result.ok) {
       setIsLoading(false);
@@ -101,7 +106,8 @@ export function EmailLogin({ initialError = "" }: { initialError?: string }) {
                 </p>
               ) : (
                 <p className="muted" style={{ margin: 0, fontSize: ".85rem" }}>
-                  אפשר גם ללחוץ על הקישור שבמייל.
+                  {/* The email link can't carry the role picked here, so it logs in with the last role used. */}
+                  {canPickRole ? "הקישור שבמייל נכנס בתפקיד האחרון שבחרת." : "אפשר גם ללחוץ על הקישור שבמייל."}
                 </p>
               )}
               <button
@@ -116,6 +122,17 @@ export function EmailLogin({ initialError = "" }: { initialError?: string }) {
               </button>
             </div>
           )}
+
+          {step === "code" && canPickRole ? (
+            <label className="field-label">
+              היכנס בתור
+              <select className="field" value={role} onChange={(event) => setRole(event.target.value as Role)}>
+                <option value="resident">דייר</option>
+                <option value="developer">יזם</option>
+                <option value="admin">אדמין</option>
+              </select>
+            </label>
+          ) : null}
 
           {error ? (
             <p role="alert" className="form-error">
