@@ -1,8 +1,12 @@
 import { DeveloperProjectsView } from "@/app/developer/projects/DeveloperProjectsView";
-import { getProjects } from "@/lib/data/queries";
+import { getAccount } from "@/lib/auth/session";
+import { getCompanies, getProjects } from "@/lib/data/queries";
 
 export const dynamic = "force-dynamic";
 
 export default async function DeveloperProjectsPage() {
-  return <DeveloperProjectsView projects={await getProjects()} />;
+  const account = await getAccount();
+  // An admin creates projects for any company, so the form asks which one.
+  const [projects, companies] = await Promise.all([getProjects(), account?.role === "admin" ? getCompanies() : []]);
+  return <DeveloperProjectsView projects={projects} companies={companies} />;
 }

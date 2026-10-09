@@ -1,9 +1,10 @@
 import "server-only";
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { cache } from "react";
 import { ACTIVE_PROJECT_COOKIE } from "@/lib/data/activeProject";
 import { dataSource } from "@/lib/data/source";
-import type { ApartmentFuture, BuildingStats, DeveloperStats, ProjectEvent, ProjectSummary } from "@/lib/data/types";
+import type { ApartmentFuture, BuildingStats, CompanyOption, DeveloperStats, ProjectEvent, ProjectSummary } from "@/lib/data/types";
 import {
   mockApartmentFuture,
   mockBuildings,
@@ -54,11 +55,13 @@ export async function getCurrentResident(): Promise<Resident> {
   };
 }
 
-const PROJECT_COLUMNS = "id, name, status, progress_stage, timeline, total_residents, signed_count, signature_percentage";
+const PROJECT_COLUMNS = "id, name, description, signature_target, status, progress_stage, timeline, total_residents, signed_count, signature_percentage";
 
 type ProjectRow = {
   id: string;
   name: string;
+  description: string;
+  signature_target: number;
   status: string;
   progress_stage: string;
   timeline: unknown;
@@ -71,6 +74,8 @@ function toProjectSummary(row: ProjectRow): ProjectSummary {
   return {
     id: row.id,
     name: row.name,
+    description: row.description,
+    signatureTarget: row.signature_target,
     status: row.status,
     progressStage: row.progress_stage,
     timeline: row.timeline as TimelineStep[],
@@ -111,10 +116,10 @@ export const findActiveProject = cache(async (): Promise<ProjectSummary | null> 
   return projects.find((item) => item.id === activeId) ?? projects[0] ?? null;
 });
 
-/** The active project, for screens that need one. */
+/** The active project, for screens that need one. With no projects yet, sends the user to create the first one. */
 export async function getActiveProject(): Promise<ProjectSummary> {
   const project = await findActiveProject();
-  if (!project) fail("project", null);
+  if (!project) redirect("/developer/projects");
   return project;
 }
 
@@ -197,6 +202,16 @@ export async function getCompletedProjects(): Promise<CompletedProject[]> {
 }
 
 // ---------- Developer side ----------
+
+/** Companies the user can see (RLS: an admin sees all) — the company picker when an admin creates a project. */
+export async function getCompanies(): Promise<CompanyOption[]> {
+  if (dataSource === "mock") return [];
+
+  const supabase = await supabaseUser();
+  const { data, error } = await supabase.from("companies").select("id, name").order("created_at");
+  if (error || !data) fail("companies", error);
+  return data;
+}
 
 export async function getBuildingStats(projectId: string): Promise<BuildingStats[]> {
   if (dataSource === "mock") return mockBuildings;

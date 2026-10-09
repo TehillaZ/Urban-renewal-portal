@@ -32,6 +32,8 @@ export const mockCompany = {
 export const mockProject = {
   id: "mock-project-1",
   name: "שכונת הדקל",
+  description: "התחדשות עירונית של שלושה בניינים ברחובות הרצל, ביאליק וויצמן.",
+  signatureTarget: 80,
   status: "signing",
   progressStage: "חתימות",
   signaturePercentage: 68,

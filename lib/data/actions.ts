@@ -1,9 +1,11 @@
 "use server";
 
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
+import { requireAccount } from "@/lib/auth/session";
 import { ACTIVE_PROJECT_COOKIE } from "@/lib/data/activeProject";
+import { PROJECT_STAGES, SIGNATURE_TARGETS, STARTING_STAGES } from "@/lib/data/projectStages";
 import { getCurrentResident, getProject } from "@/lib/data/queries";
 import { dataSource } from "@/lib/data/source";
 import type { ResidentRow } from "@/lib/mock/data";
@@ -86,6 +88,88 @@ export async function resetDemoSignature(): Promise<ActionResult> {
   return { ok: true };
 }
 
+async function rememberActiveProject(projectId: string) {
+  (await cookies()).set(ACTIVE_PROJECT_COOKIE, projectId, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 365 });
+}
+
+type ProjectInput = { name: string; description: string };
+
+function validProjectInput({ name, description }: ProjectInput) {
+  return name.length >= 2 && name.length <= 80 && description.length <= 1000;
+}
+
+/**
+ * Developer (or admin, for a company they pick) creates a project. The timeline starts at the chosen stage;
+ * the insert trigger logs a "project_created" event. The new project becomes the active one.
+ */
+export async function createProject(
+  input: ProjectInput & { stage: string; companyId?: string },
+): Promise<ActionResult<{ projectId: string | null }>> {
+  const name = input.name.trim();
+  const description = input.description.trim();
+  const stageIndex = PROJECT_STAGES.indexOf(input.stage as (typeof PROJECT_STAGES)[number]);
+  if (!validProjectInput({ name, description }) || !(STARTING_STAGES as readonly string[]).includes(input.stage)) {
+    return { ok: false, error: "פרטי הפרויקט אינם תקינים" };
+  }
+  // Mock mode keeps the project in the browser only.
+  if (dataSource === "mock") return { ok: true, projectId: null };
+
+  const account = await requireAccount();
+  const supabase = await supabaseUser();
+  let companyId = input.companyId;
+  if (account.role === "developer") {
+    const { data: profile } = await supabase.from("profiles").select("company_id").eq("id", account.userId).single();
+    companyId = profile?.company_id ?? undefined;
+  }
+  if (!companyId) return { ok: false, error: "יש לבחור חברה" };
+
+  // Id made here rather than read back after the insert: RLS only lets the developer read the row once it exists.
+  const projectId = randomUUID();
+  const { error } = await supabase.from("projects").insert({
+    id: projectId,
+    company_id: companyId,
+    name,
+    description,
+    status: input.stage === "חתימות" ? "signing" : "active",
+    progress_stage: input.stage,
+    timeline: PROJECT_STAGES.map((stage, index) => ({
+      stage,
+      completed: index < stageIndex,
+      ...(index === stageIndex ? { current: true } : {}),
+    })),
+  });
+  if (error) return { ok: false, error: "יצירת הפרויקט נכשלה" };
+
+  await rememberActiveProject(projectId);
+  refreshAll();
+  return { ok: true, projectId };
+}
+
+/** Project settings tab: name, description and signing target. */
+export async function updateProject(
+  projectId: string,
+  input: ProjectInput & { signatureTarget: number },
+): Promise<ActionResult> {
+  const name = input.name.trim();
+  const description = input.description.trim();
+  if (!validProjectInput({ name, description }) || !(SIGNATURE_TARGETS as readonly number[]).includes(input.signatureTarget)) {
+    return { ok: false, error: "פרטי הפרויקט אינם תקינים" };
+  }
+  if (dataSource === "mock") return { ok: true };
+
+  const supabase = await supabaseUser();
+  const { data, error } = await supabase
+    .from("projects")
+    .update({ name, description, signature_target: input.signatureTarget })
+    .eq("id", projectId)
+    .select("id");
+  // No row back = RLS hid it (not this user's project).
+  if (error || !data?.length) return { ok: false, error: "שמירת ההגדרות נכשלה" };
+
+  refreshAll();
+  return { ok: true };
+}
+
 /** Developer picks the project the developer screens work on (sidebar picker, opening a project). */
 export async function setActiveProject(projectId: string): Promise<ActionResult> {
   if (dataSource === "mock") return { ok: true };
@@ -95,7 +179,7 @@ export async function setActiveProject(projectId: string): Promise<ActionResult>
   const { data } = await supabase.from("projects").select("id").eq("id", projectId).maybeSingle();
   if (!data) return { ok: false, error: "הפרויקט לא נמצא" };
 
-  (await cookies()).set(ACTIVE_PROJECT_COOKIE, projectId, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 365 });
+  await rememberActiveProject(projectId);
   return { ok: true };
 }
 

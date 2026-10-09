@@ -6,7 +6,7 @@ truncate public.events, public.signatures, public.documents, public.apartments_f
 
 insert into public.companies (id, name, logo_url) values ('00000000-0000-4000-8000-000000000001', 'דקל בנייה בע"מ', '/mock/logo-dekel.svg');
 
-insert into public.projects (id, company_id, name, status, progress_stage, timeline) values ('00000000-0000-4000-8000-000000000101', '00000000-0000-4000-8000-000000000001', 'שכונת הדקל', 'signing', 'חתימות', '[{"stage":"תכנון","completed":true},{"stage":"היתר","completed":true},{"stage":"חתימות","completed":false,"current":true},{"stage":"הריסה","completed":false},{"stage":"בנייה","completed":false},{"stage":"מסירה","completed":false}]'::jsonb);
+insert into public.projects (id, company_id, name, description, status, progress_stage, timeline) values ('00000000-0000-4000-8000-000000000101', '00000000-0000-4000-8000-000000000001', 'שכונת הדקל', 'התחדשות עירונית של שלושה בניינים ברחובות הרצל, ביאליק וויצמן.', 'signing', 'חתימות', '[{"stage":"תכנון","completed":true},{"stage":"היתר","completed":true},{"stage":"חתימות","completed":false,"current":true},{"stage":"הריסה","completed":false},{"stage":"בנייה","completed":false},{"stage":"מסירה","completed":false}]'::jsonb);
 
 insert into public.buildings (id, project_id, address, floors) values ('00000000-0000-4000-8000-000000000201', '00000000-0000-4000-8000-000000000101', 'הרצל 15', 5);
 insert into public.buildings (id, project_id, address, floors) values ('00000000-0000-4000-8000-000000000202', '00000000-0000-4000-8000-000000000101', 'ביאליק 8', 4);

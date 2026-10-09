@@ -5,6 +5,9 @@ import type { ApartmentModel, TimelineStep } from "@/lib/mock/data";
 export type ProjectSummary = {
   id: string;
   name: string;
+  description: string;
+  /** Signing % the developer aims for (project settings). */
+  signatureTarget: number;
   status: string;
   progressStage: string;
   signaturePercentage: number;
@@ -34,5 +37,7 @@ export type DeveloperStats = {
   pendingSignatures: number;
   documentsUploaded: number;
 };
+
+export type CompanyOption = { id: string; name: string };
 
 export type ProjectEvent = { id: string; type: string; description: string; createdAt: string };

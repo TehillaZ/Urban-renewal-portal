@@ -55,7 +55,7 @@ const lines: string[] = [
   "",
   `insert into public.companies (id, name, logo_url) values (${sql(SEED_IDS.company)}, ${sql(mockCompany.name)}, ${sql(mockCompany.logoUrl)});`,
   "",
-  `insert into public.projects (id, company_id, name, status, progress_stage, timeline) values (${sql(SEED_IDS.project)}, ${sql(SEED_IDS.company)}, ${sql(mockProject.name)}, ${sql(mockProject.status)}, ${sql(mockProject.progressStage)}, ${json(mockProject.timeline)});`,
+  `insert into public.projects (id, company_id, name, description, status, progress_stage, timeline) values (${sql(SEED_IDS.project)}, ${sql(SEED_IDS.company)}, ${sql(mockProject.name)}, ${sql(mockProject.description)}, ${sql(mockProject.status)}, ${sql(mockProject.progressStage)}, ${json(mockProject.timeline)});`,
   "",
 ];
 

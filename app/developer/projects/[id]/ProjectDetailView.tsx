@@ -13,7 +13,8 @@ import { Card } from "@/components/ui/Card";
 import { FilterChips } from "@/components/ui/FilterChips";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { Toast, useToast } from "@/components/ui/Toast";
-import { advanceProjectStage, setActiveProject } from "@/lib/data/actions";
+import { advanceProjectStage, setActiveProject, updateProject } from "@/lib/data/actions";
+import { SIGNATURE_TARGETS } from "@/lib/data/projectStages";
 import type { BuildingStats, ProjectSummary } from "@/lib/data/types";
 import type { DocumentItem, ResidentRow, TimelineStep } from "@/lib/mock/data";
 
@@ -36,6 +37,8 @@ const tabs: { value: Tab; label: string }[] = [
 export function ProjectDetailView({ project, documents, residents, buildings }: ProjectDetailViewProps) {
   const [tab, setTab] = useState<Tab>("residents");
   const [projectName, setProjectName] = useState(project.name);
+  const [signatureTarget, setSignatureTarget] = useState(project.signatureTarget);
+  const [isSaving, setIsSaving] = useState(false);
   const [timeline, setTimeline] = useState<TimelineStep[]>(project.timeline);
   const { toast, showToast } = useToast();
   const router = useRouter();
@@ -70,11 +73,24 @@ export function ProjectDetailView({ project, documents, residents, buildings }: 
     showToast(`הפרויקט עבר לשלב "${nextStage}" — נשלח עדכון לכל הדיירים`);
   }
 
-  function handleSaveSettings(event: FormEvent<HTMLFormElement>) {
+  async function handleSaveSettings(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const name = String(new FormData(event.currentTarget).get("name") ?? "").trim();
-    setProjectName(name || projectName);
+    const formData = new FormData(event.currentTarget);
+    const name = String(formData.get("name") ?? "").trim();
+    const target = Number(formData.get("signatureTarget"));
+
+    setIsSaving(true);
+    const result = await updateProject(project.id, { name, description: String(formData.get("description") ?? ""), signatureTarget: target });
+    setIsSaving(false);
+    if (!result.ok) {
+      showToast(result.error);
+      return;
+    }
+    setProjectName(name);
+    setSignatureTarget(target);
     showToast("ההגדרות נשמרו");
+    // The sidebar picker and the projects list show the name too.
+    router.refresh();
   }
 
   return (
@@ -89,7 +105,7 @@ export function ProjectDetailView({ project, documents, residents, buildings }: 
               </p>
             </div>
             <div style={{ flex: 1, minWidth: 220 }}>
-              <ProgressBar value={project.signaturePercentage} label={`${project.signaturePercentage}% חתימות`} />
+              <ProgressBar value={project.signaturePercentage} label={`${project.signaturePercentage}% חתימות · יעד ${signatureTarget}%`} />
             </div>
           </div>
         </Card>
@@ -125,22 +141,26 @@ export function ProjectDetailView({ project, documents, residents, buildings }: 
                 <h2 style={{ margin: 0 }}>הגדרות פרויקט</h2>
                 <label className="field-label">
                   שם הפרויקט
-                  <input className="field" name="name" defaultValue={projectName} required />
+                  <input className="field" name="name" defaultValue={projectName} required minLength={2} maxLength={80} />
                 </label>
                 <label className="field-label">
                   תיאור
-                  <textarea className="field" rows={3} defaultValue="התחדשות עירונית של שלושה בניינים ברחובות הרצל, ביאליק וויצמן." />
+                  <textarea className="field" name="description" rows={3} maxLength={1000} defaultValue={project.description} />
                 </label>
                 <label className="field-label">
                   יעד חתימות לקידום שלב
-                  <select className="field" defaultValue="80">
-                    <option value="66">66% (רוב מיוחס)</option>
-                    <option value="80">80%</option>
-                    <option value="100">100%</option>
+                  <select className="field" name="signatureTarget" defaultValue={String(signatureTarget)}>
+                    {SIGNATURE_TARGETS.map((target) => (
+                      <option key={target} value={target}>
+                        {target === 66 ? "66% (רוב מיוחס)" : `${target}%`}
+                      </option>
+                    ))}
                   </select>
                 </label>
                 <div>
-                  <Button type="submit">שמור שינויים</Button>
+                  <Button type="submit" disabled={isSaving}>
+                    {isSaving ? "שומר..." : "שמור שינויים"}
+                  </Button>
                 </div>
               </form>
             ) : null}
