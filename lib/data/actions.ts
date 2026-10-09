@@ -79,11 +79,7 @@ export async function resetDemoSignature(): Promise<ActionResult> {
   const resident = await getCurrentResident();
   await supabase.from("signatures").delete().eq("resident_id", resident.id);
   await supabase.from("residents").update({ signed: false, signed_at: null }).eq("id", resident.id);
-  await supabase.from("events").insert({
-    project_id: resident.projectId,
-    type: "signature_reset",
-    description: `איפוס חתימת דמו של ${resident.name}`,
-  });
+  // The residents trigger logs the signature_reset event.
 
   refreshAll();
   return { ok: true };
@@ -250,60 +246,144 @@ export async function setActiveProject(projectId: string): Promise<ActionResult>
   return { ok: true };
 }
 
-/** Developer adds a resident to a project (the insert trigger logs an "invite" event). The email is the resident's login. */
-export async function addResident(input: ResidentRow, projectId: string): Promise<ActionResult<{ resident: ResidentRow }>> {
-  const resident: ResidentRow = {
+type ResidentInput = Omit<ResidentRow, "id" | "signed" | "archived">;
+
+function cleanResidentInput(input: ResidentInput): ResidentInput | null {
+  const resident = {
     name: input.name.trim(),
     phone: input.phone.trim(),
     email: input.email?.trim().toLowerCase() || undefined,
     building: input.building,
     apt: input.apt.trim(),
-    signed: false,
   };
-  if (
-    resident.name.length < 2 ||
-    !PHONE_PATTERN.test(resident.phone) ||
-    !/^\d{1,4}$/.test(resident.apt) ||
-    (resident.email && !EMAIL_PATTERN.test(resident.email))
-  ) {
-    return { ok: false, error: "פרטי הדייר אינם תקינים" };
-  }
+  const valid =
+    resident.name.length >= 2 &&
+    resident.name.length <= 80 &&
+    PHONE_PATTERN.test(resident.phone) &&
+    /^\d{1,4}$/.test(resident.apt) &&
+    (!resident.email || EMAIL_PATTERN.test(resident.email));
+  return valid ? resident : null;
+}
+
+const DUPLICATE_RESIDENT = "הטלפון, המייל או הדירה כבר קיימים";
+
+async function findBuildingId(projectId: string, address: string) {
+  const supabase = await supabaseUser();
+  const { data } = await supabase.from("buildings").select("id").eq("project_id", projectId).eq("address", address).maybeSingle();
+  return data?.id ?? null;
+}
+
+/** Developer adds a resident to a project (the insert trigger logs an "invite" event). The email is the resident's login. */
+export async function addResident(input: ResidentInput, projectId: string): Promise<ActionResult<{ resident: ResidentRow }>> {
+  const clean = cleanResidentInput(input);
+  if (!clean) return { ok: false, error: "פרטי הדייר אינם תקינים" };
+  // Id made here so the new row is known without reading it back through RLS.
+  const resident: ResidentRow = { id: randomUUID(), ...clean, signed: false };
   if (dataSource === "mock") return { ok: true, resident };
 
-  const supabase = await supabaseUser();
-  const { data: building } = await supabase
-    .from("buildings")
-    .select("id")
-    .eq("project_id", projectId)
-    .eq("address", resident.building)
-    .single();
-  if (!building) return { ok: false, error: "הבניין לא נמצא" };
+  const buildingId = await findBuildingId(projectId, resident.building);
+  if (!buildingId) return { ok: false, error: "הבניין לא נמצא" };
 
+  const supabase = await supabaseUser();
   const { error } = await supabase.from("residents").insert({
-    building_id: building.id,
+    id: resident.id,
+    building_id: buildingId,
     name: resident.name,
     phone: resident.phone,
     apartment_number: resident.apt,
     email: resident.email ?? null,
   });
-  if (error) {
-    return { ok: false, error: error.code === "23505" ? "הטלפון, המייל או הדירה כבר קיימים" : "שמירת הדייר נכשלה" };
-  }
+  if (error) return { ok: false, error: error.code === "23505" ? DUPLICATE_RESIDENT : "שמירת הדייר נכשלה" };
 
   refreshAll();
   return { ok: true, resident };
 }
 
-/** Developer marks a resident signed/pending manually (e.g. a paper signature). */
-export async function setResidentSigned(phone: string, signed: boolean): Promise<ActionResult> {
+/** Developer edits a resident: details, login email, apartment, or a move to another building of the same project. */
+export async function updateResident(residentId: string, input: ResidentInput, projectId: string): Promise<ActionResult<{ resident: ResidentInput }>> {
+  const resident = cleanResidentInput(input);
+  if (!resident) return { ok: false, error: "פרטי הדייר אינם תקינים" };
+  if (dataSource === "mock") return { ok: true, resident };
+
+  const buildingId = await findBuildingId(projectId, resident.building);
+  if (!buildingId) return { ok: false, error: "הבניין לא נמצא" };
+
+  const supabase = await supabaseUser();
+  const { data, error } = await supabase
+    .from("residents")
+    .update({ building_id: buildingId, name: resident.name, phone: resident.phone, apartment_number: resident.apt, email: resident.email ?? null })
+    .eq("id", residentId)
+    .select("id");
+  if (error) return { ok: false, error: error.code === "23505" ? DUPLICATE_RESIDENT : "שמירת הדייר נכשלה" };
+  if (!data.length) return { ok: false, error: "הדייר לא נמצא" };
+
+  refreshAll();
+  return { ok: true, resident };
+}
+
+/** Developer deletes a resident who never signed. A resident with a signature is archived instead (legal record). */
+export async function deleteResident(residentId: string): Promise<ActionResult> {
   if (dataSource === "mock") return { ok: true };
 
   const supabase = await supabaseUser();
-  const { error } = await supabase
+  const [{ data: resident }, { count }] = await Promise.all([
+    supabase.from("residents").select("signed").eq("id", residentId).maybeSingle(),
+    supabase.from("signatures").select("id", { count: "exact", head: true }).eq("resident_id", residentId),
+  ]);
+  if (!resident) return { ok: false, error: "הדייר לא נמצא" };
+  if (resident.signed || count) return { ok: false, error: "לדייר יש חתימה — אפשר רק להעביר לארכיון" };
+
+  const { data, error } = await supabase.from("residents").delete().eq("id", residentId).select("id");
+  if (error || !data.length) return { ok: false, error: "מחיקת הדייר נכשלה" };
+
+  refreshAll();
+  return { ok: true };
+}
+
+/** Developer archives a resident (hidden, can't log in, not counted) or restores them. The signature stays. */
+export async function setResidentArchived(residentId: string, archived: boolean): Promise<ActionResult> {
+  if (dataSource === "mock") return { ok: true };
+
+  const supabase = await supabaseUser();
+  const { data, error } = await supabase
     .from("residents")
-    .update({ signed, signed_at: signed ? new Date().toISOString() : null })
-    .eq("phone", phone);
-  if (error) return { ok: false, error: "העדכון נכשל" };
+    .update({ archived_at: archived ? new Date().toISOString() : null })
+    .eq("id", residentId)
+    .select("user_id");
+  if (error || !data.length) return { ok: false, error: "העדכון נכשל" };
+
+  // End access right away: without a profile the proxy sends them to /login, and linkAccount won't recreate it.
+  // The row was just updated through RLS, so this developer may manage it; profiles are only writable with the secret key.
+  const userId = data[0].user_id;
+  if (archived && userId) await supabaseAdmin().from("profiles").delete().eq("id", userId).eq("role", "resident");
+
+  refreshAll();
+  return { ok: true };
+}
+
+/**
+ * Developer marks a resident signed (a signature given outside the app, e.g. on paper) or pending again.
+ * Signed = a "manual" signatures row, so it is recorded like any signature (the trigger marks the resident and logs it).
+ * Pending = the resident row only; earlier signature rows are kept as history and the trigger logs the change.
+ */
+export async function setResidentSigned(residentId: string, signed: boolean): Promise<ActionResult> {
+  if (dataSource === "mock") return { ok: true };
+
+  const supabase = await supabaseUser();
+  if (signed) {
+    const account = await requireAccount();
+    const requestHeaders = await headers();
+    const { error } = await supabase.from("signatures").insert({
+      resident_id: residentId,
+      signature_data: { method: "manual", marked_by: account.email },
+      ip_address: requestHeaders.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null,
+      user_agent: requestHeaders.get("user-agent"),
+    });
+    if (error) return { ok: false, error: "העדכון נכשל" };
+  } else {
+    const { data, error } = await supabase.from("residents").update({ signed: false, signed_at: null }).eq("id", residentId).select("id");
+    if (error || !data.length) return { ok: false, error: "העדכון נכשל" };
+  }
 
   refreshAll();
   return { ok: true };

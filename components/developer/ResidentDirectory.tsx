@@ -1,23 +1,27 @@
 "use client";
 
 import type { FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ResidentTable, type ResidentTableRow } from "@/components/developer/ResidentTable";
 import { Button, LinkButton } from "@/components/ui/Button";
 import { FilterChips } from "@/components/ui/FilterChips";
 import { Modal } from "@/components/ui/Modal";
 import { Toast, useToast } from "@/components/ui/Toast";
-import { addResident, setResidentSigned } from "@/lib/data/actions";
+import { addResident, deleteResident, setResidentArchived, setResidentSigned, updateResident } from "@/lib/data/actions";
 import type { ResidentRow } from "@/lib/mock/data";
 import { useMockSession } from "@/lib/mock/session";
 
-type StatusFilter = "all" | "signed" | "pending";
+type StatusFilter = "all" | "signed" | "pending" | "archived";
 
 const statusOptions: { value: StatusFilter; label: string }[] = [
   { value: "all", label: "הכל" },
   { value: "signed", label: "חתומים" },
   { value: "pending", label: "ממתינים" },
+  { value: "archived", label: "ארכיון" },
 ];
+
+type Dialog = { kind: "add" } | { kind: "edit"; resident: ResidentTableRow } | { kind: "remove"; resident: ResidentTableRow } | null;
 
 type BuildingOption = { id: string; address: string };
 
@@ -56,60 +60,119 @@ function DirectoryContent({
   buildings: BuildingOption[];
   initialBuilding: string;
 }) {
+  const router = useRouter();
   const [residents, setResidents] = useState<ResidentTableRow[]>(initialResidents);
   const [isSaving, setIsSaving] = useState(false);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<StatusFilter>("all");
   const [building, setBuilding] = useState(initialBuilding);
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [dialog, setDialog] = useState<Dialog>(null);
   const { toast, showToast } = useToast();
 
+  // Archived residents only show under the "archive" filter and are left out of the counts.
+  const activeResidents = residents.filter((resident) => !resident.archived);
   const normalizedQuery = query.trim().replace(/-/g, "");
   const visibleResidents = residents.filter((resident) => {
     const matchesQuery =
       !normalizedQuery || resident.name.includes(normalizedQuery) || resident.phone.replace(/-/g, "").includes(normalizedQuery);
-    const matchesStatus = status === "all" || (status === "signed" ? resident.signed : !resident.signed);
+    const matchesStatus =
+      status === "archived"
+        ? resident.archived
+        : !resident.archived && (status === "all" || (status === "signed" ? resident.signed : !resident.signed));
     const matchesBuilding = building === "all" || resident.building === building;
     return matchesQuery && matchesStatus && matchesBuilding;
   });
-  const signedCount = residents.filter((resident) => resident.signed).length;
+  const signedCount = activeResidents.filter((resident) => resident.signed).length;
 
-  async function handleAddResident(event: FormEvent<HTMLFormElement>) {
+  function updateRow(id: string, change: Partial<ResidentTableRow>) {
+    setResidents((current) => current.map((resident) => (resident.id === id ? { ...resident, ...change } : resident)));
+  }
+
+  async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!dialog || dialog.kind === "remove") return;
 
     const formData = new FormData(event.currentTarget);
-    setIsSaving(true);
-    const result = await addResident({
+    const input = {
       name: String(formData.get("name") ?? ""),
       phone: String(formData.get("phone") ?? ""),
       email: String(formData.get("email") ?? ""),
       building: String(formData.get("building") ?? ""),
       apt: String(formData.get("apt") ?? ""),
-      signed: false,
-    }, projectId);
-    setIsSaving(false);
+    };
+    setIsSaving(true);
+    if (dialog.kind === "add") {
+      const result = await addResident(input, projectId);
+      setIsSaving(false);
+      if (!result.ok) {
+        showToast(result.error);
+        return;
+      }
+      setResidents((current) => [result.resident, ...current]);
+      showToast(
+        result.resident.email ? `${result.resident.name} נוסף/ה — אפשר להתחבר עם ${result.resident.email}` : `${result.resident.name} נוסף/ה`,
+      );
+    } else {
+      const result = await updateResident(dialog.resident.id, input, projectId);
+      setIsSaving(false);
+      if (!result.ok) {
+        showToast(result.error);
+        return;
+      }
+      updateRow(dialog.resident.id, result.resident);
+      showToast(`הפרטים של ${result.resident.name} עודכנו`);
+    }
+    setDialog(null);
+    router.refresh();
+  }
 
+  // Never signed → delete. Signed → archive (the signature is kept).
+  async function handleRemove() {
+    if (dialog?.kind !== "remove") return;
+    const { resident } = dialog;
+    setIsSaving(true);
+    const result = resident.signed ? await setResidentArchived(resident.id, true) : await deleteResident(resident.id);
+    setIsSaving(false);
+    setDialog(null);
     if (!result.ok) {
       showToast(result.error);
       return;
     }
-    setResidents((current) => [result.resident, ...current]);
-    setIsModalOpen(false);
-    showToast(
-      result.resident.email ? `${result.resident.name} נוסף/ה — אפשר להתחבר עם ${result.resident.email}` : `${result.resident.name} נוסף/ה`,
-    );
+    if (resident.signed) {
+      updateRow(resident.id, { archived: true });
+      showToast(`${resident.name} הועבר/ה לארכיון`);
+    } else {
+      setResidents((current) => current.filter((item) => item.id !== resident.id));
+      showToast(`${resident.name} נמחק/ה`);
+    }
+    router.refresh();
+  }
+
+  async function handleRestore(target: ResidentTableRow) {
+    const result = await setResidentArchived(target.id, false);
+    if (!result.ok) {
+      showToast(result.error);
+      return;
+    }
+    updateRow(target.id, { archived: false });
+    showToast(`${target.name} הוחזר/ה מהארכיון`);
+    router.refresh();
   }
 
   async function handleToggleSigned(target: ResidentTableRow) {
     const signed = !target.signed;
-    setResidents((current) => current.map((resident) => (resident === target ? { ...resident, signed } : resident)));
-    const result = await setResidentSigned(target.phone, signed);
+    updateRow(target.id, { signed });
+    const result = await setResidentSigned(target.id, signed);
     if (!result.ok) {
       // Roll back the optimistic update.
-      setResidents((current) => current.map((resident) => (resident.phone === target.phone ? { ...resident, signed: target.signed } : resident)));
+      updateRow(target.id, { signed: target.signed });
       showToast(result.error);
+      return;
     }
+    router.refresh();
   }
+
+  const editing = dialog?.kind === "edit" ? dialog.resident : null;
 
   return (
     <div style={{ display: "grid", gap: 18 }}>
@@ -130,7 +193,7 @@ function DirectoryContent({
             </option>
           ))}
         </select>
-        <Button type="button" onClick={() => setIsModalOpen(true)}>
+        <Button type="button" onClick={() => setDialog({ kind: "add" })}>
           + הוסף דייר
         </Button>
       </div>
@@ -138,13 +201,18 @@ function DirectoryContent({
       <div className="row-between">
         <FilterChips label="סינון לפי סטטוס" options={statusOptions} value={status} onChange={setStatus} />
         <span className="muted">
-          {visibleResidents.length} מתוך {residents.length} · {signedCount} חתומים
+          {status === "archived"
+            ? `${visibleResidents.length} בארכיון`
+            : `${visibleResidents.length} מתוך ${activeResidents.length} · ${signedCount} חתומים`}
         </span>
       </div>
 
       {visibleResidents.length ? (
         <ResidentTable
           residents={visibleResidents}
+          onEdit={(resident) => setDialog({ kind: "edit", resident })}
+          onRemove={(resident) => setDialog({ kind: "remove", resident })}
+          onRestore={handleRestore}
           onToggleSigned={handleToggleSigned}
           onRemind={(resident) => showToast(`תזכורת לחתימה נשלחה ל${resident.name}`)}
         />
@@ -153,22 +221,28 @@ function DirectoryContent({
           <span className="empty-icon" aria-hidden="true">
             ☺
           </span>
-          <h2>{residents.length ? "לא נמצאו דיירים" : "עדיין אין דיירים בפרויקט"}</h2>
-          <p className="muted">{residents.length ? "נסו לשנות את החיפוש או הסינון." : "הוסיפו דייר ראשון — הוא יקבל הזמנה אוטומטית."}</p>
+          <h2>{status === "archived" ? "הארכיון ריק" : activeResidents.length ? "לא נמצאו דיירים" : "עדיין אין דיירים בפרויקט"}</h2>
+          <p className="muted">
+            {status === "archived"
+              ? "דיירים שחתמו והוסרו מהרשימה נשמרים כאן."
+              : activeResidents.length
+                ? "נסו לשנות את החיפוש או הסינון."
+                : "הוסיפו דייר ראשון — הוא יקבל הזמנה אוטומטית."}
+          </p>
         </div>
       )}
 
       <Toast message={toast} />
 
-      {isModalOpen ? (
+      {dialog?.kind === "add" || dialog?.kind === "edit" ? (
         <Modal
-          title="הוסף דייר"
-          titleId="new-resident-title"
-          onClose={() => setIsModalOpen(false)}
-          onSubmit={handleAddResident}
+          title={editing ? `עריכת ${editing.name}` : "הוסף דייר"}
+          titleId="resident-form-title"
+          onClose={() => setDialog(null)}
+          onSubmit={handleSave}
           actions={
             <>
-              <Button type="button" variant="ghost" onClick={() => setIsModalOpen(false)}>
+              <Button type="button" variant="ghost" onClick={() => setDialog(null)}>
                 ביטול
               </Button>
               {buildings.length ? (
@@ -182,7 +256,11 @@ function DirectoryContent({
           }
         >
           {buildings.length ? (
-            <ResidentFields buildings={buildings} defaultBuilding={building === "all" ? buildings[0]?.address : building} />
+            <ResidentFields
+              buildings={buildings}
+              resident={editing ?? undefined}
+              defaultBuilding={editing?.building ?? (building === "all" ? buildings[0]?.address : building)}
+            />
           ) : (
             <p className="muted" style={{ margin: 0 }}>
               לפרויקט עוד אין בניינים. קודם מוסיפים בניין, ואז אפשר לשייך אליו דיירים.
@@ -190,24 +268,56 @@ function DirectoryContent({
           )}
         </Modal>
       ) : null}
+
+      {dialog?.kind === "remove" ? (
+        <Modal
+          title={dialog.resident.signed ? `להעביר את ${dialog.resident.name} לארכיון?` : `למחוק את ${dialog.resident.name}?`}
+          titleId="resident-remove-title"
+          onClose={() => setDialog(null)}
+          actions={
+            <>
+              <Button type="button" variant="ghost" onClick={() => setDialog(null)}>
+                ביטול
+              </Button>
+              <Button type="button" onClick={handleRemove} disabled={isSaving}>
+                {isSaving ? "רגע..." : dialog.resident.signed ? "העבר לארכיון" : "מחק"}
+              </Button>
+            </>
+          }
+        >
+          <p className="muted" style={{ margin: 0 }}>
+            {dialog.resident.signed
+              ? "הדייר חתם, ולכן אי אפשר למחוק אותו — החתימה נשמרת לתיעוד. בארכיון הוא לא יופיע ברשימות, לא ייספר באחוז החתימות ולא יוכל להיכנס לפורטל. אפשר לשחזר בכל עת."
+              : "הדייר לא חתם ויימחק מהפרויקט לגמרי. אי אפשר לבטל את הפעולה."}
+          </p>
+        </Modal>
+      ) : null}
     </div>
   );
 }
 
-function ResidentFields({ buildings, defaultBuilding }: { buildings: BuildingOption[]; defaultBuilding?: string }) {
+function ResidentFields({
+  buildings,
+  resident,
+  defaultBuilding,
+}: {
+  buildings: BuildingOption[];
+  resident?: ResidentTableRow;
+  defaultBuilding?: string;
+}) {
   return (
     <>
       <label className="field-label">
         שם
-        <input className="field" name="name" required placeholder="שם מלא" />
+        <input className="field" name="name" required minLength={2} maxLength={80} defaultValue={resident?.name} placeholder="שם מלא" />
       </label>
       <label className="field-label">
         טלפון
-        <input className="field" name="phone" type="tel" dir="ltr" required pattern="05\d-?\d{7}" placeholder="050-0000000" />
+        <input className="field" name="phone" type="tel" dir="ltr" required pattern="05\d-?\d{7}" defaultValue={resident?.phone} placeholder="050-0000000" />
       </label>
       <label className="field-label">
         מייל (לכניסה לפורטל)
-        <input className="field" name="email" type="email" dir="ltr" autoComplete="off" placeholder="name@example.com" />
+        <input className="field" name="email" type="email" dir="ltr" autoComplete="off" defaultValue={resident?.email} placeholder="name@example.com" />
       </label>
       <div className="grid two-col" style={{ gap: 12 }}>
         <label className="field-label">
@@ -222,7 +332,7 @@ function ResidentFields({ buildings, defaultBuilding }: { buildings: BuildingOpt
         </label>
         <label className="field-label">
           מספר דירה
-          <input className="field" name="apt" required inputMode="numeric" placeholder="12" />
+          <input className="field" name="apt" required inputMode="numeric" defaultValue={resident?.apt} placeholder="12" />
         </label>
       </div>
     </>

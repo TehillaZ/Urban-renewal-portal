@@ -9,11 +9,26 @@ export type ResidentTableRow = ResidentRow;
 
 type ResidentTableProps = {
   residents: ResidentTableRow[];
+  onEdit: (resident: ResidentTableRow) => void;
+  /** Delete (never signed) or archive (signed). */
+  onRemove: (resident: ResidentTableRow) => void;
+  onRestore: (resident: ResidentTableRow) => void;
   onRemind: (resident: ResidentTableRow) => void;
   onToggleSigned: (resident: ResidentTableRow) => void;
 };
 
-export function ResidentTable({ residents, onRemind, onToggleSigned }: ResidentTableProps) {
+function rowActions(resident: ResidentTableRow, props: ResidentTableProps) {
+  if (resident.archived) return [{ label: "שחזור מהארכיון", onSelect: () => props.onRestore(resident) }];
+  return [
+    { label: "עריכה", onSelect: () => props.onEdit(resident) },
+    ...(resident.signed ? [] : [{ label: "שלח תזכורת לחתימה", onSelect: () => props.onRemind(resident) }]),
+    { label: resident.signed ? "סמן כממתין" : "סמן כחתום", onSelect: () => props.onToggleSigned(resident) },
+    { label: resident.signed ? "העברה לארכיון" : "מחיקה", onSelect: () => props.onRemove(resident) },
+  ];
+}
+
+export function ResidentTable(props: ResidentTableProps) {
+  const { residents } = props;
   return (
     <div className="table-wrap">
       <table>
@@ -31,7 +46,7 @@ export function ResidentTable({ residents, onRemind, onToggleSigned }: ResidentT
         </thead>
         <tbody>
           {residents.map((resident) => (
-            <tr key={`${resident.phone}-${resident.apt}`}>
+            <tr key={resident.id}>
               <td>{resident.name}</td>
               <td dir="ltr" style={{ textAlign: "right" }}>
                 {resident.phone}
@@ -39,16 +54,14 @@ export function ResidentTable({ residents, onRemind, onToggleSigned }: ResidentT
               <td>{resident.building}</td>
               <td>{resident.apt}</td>
               <td>
-                <Badge tone={resident.signed ? "success" : "warning"}>{resident.signed ? "חתום" : "ממתין"}</Badge>
+                {resident.archived ? (
+                  <Badge>בארכיון</Badge>
+                ) : (
+                  <Badge tone={resident.signed ? "success" : "warning"}>{resident.signed ? "חתום" : "ממתין"}</Badge>
+                )}
               </td>
               <td>
-                <RowMenu
-                  label={`פעולות עבור ${resident.name}`}
-                  items={[
-                    ...(resident.signed ? [] : [{ label: "שלח תזכורת לחתימה", onSelect: () => onRemind(resident) }]),
-                    { label: resident.signed ? "סמן כממתין" : "סמן כחתום", onSelect: () => onToggleSigned(resident) },
-                  ]}
-                />
+                <RowMenu label={`פעולות עבור ${resident.name}`} items={rowActions(resident, props)} />
               </td>
             </tr>
           ))}

@@ -30,12 +30,15 @@ async function assignPickedRole(email: string, role: Role): Promise<boolean> {
   if (role === "resident") {
     const { error: staffError } = await admin.from("staff").delete().eq("email", email);
     if (staffError) return false;
-    const { data: existing } = await admin.from("residents").select("id").eq("email", email).maybeSingle();
-    if (existing) return true;
+    const { data: existing } = await admin.from("residents").select("id, archived_at").eq("email", email).maybeSingle();
+    if (existing && !existing.archived_at) return true;
+    // Its resident was archived: free the email (unique) and take another resident.
+    if (existing) await admin.from("residents").update({ email: null }).eq("id", existing.id);
     const { data: resident } = await admin
       .from("residents")
       .select("id")
       .is("email", null)
+      .is("archived_at", null)
       .eq("signed", false)
       .order("created_at")
       .limit(1)
@@ -60,7 +63,7 @@ async function isRegisteredEmail(email: string) {
   const admin = supabaseAdmin();
   const [staff, resident] = await Promise.all([
     admin.from("staff").select("email").eq("email", email).maybeSingle(),
-    admin.from("residents").select("id").eq("email", email).maybeSingle(),
+    admin.from("residents").select("id").eq("email", email).is("archived_at", null).maybeSingle(),
   ]);
   return Boolean(staff.data || resident.data);
 }

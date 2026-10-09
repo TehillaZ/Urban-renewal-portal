@@ -52,6 +52,8 @@ export async function linkAccount(userId: string, rawEmail: string): Promise<Rol
     .from("residents")
     .select("id, user_id, buildings(projects(company_id))")
     .eq("email", email)
+    // Archived residents can't log in.
+    .is("archived_at", null)
     .maybeSingle();
   if (!resident) return null;
 

@@ -201,20 +201,32 @@ export const mockDocuments: DocumentItem[] = [
   },
 ];
 
-export type ResidentRow = { name: string; phone: string; email?: string; building: string; apt: string; signed: boolean };
+export type ResidentRow = {
+  id: string;
+  name: string;
+  phone: string;
+  email?: string;
+  building: string;
+  apt: string;
+  signed: boolean;
+  /** Archived residents (signed, then removed) are hidden from the lists and can't log in. */
+  archived?: boolean;
+};
 
-export const mockResidentsTable: ResidentRow[] = [
-  { name: "יוסי כהן", phone: "050-1234567", building: "הרצל 15", apt: "12", signed: false },
-  { name: "שרה לוי", phone: "052-9876543", building: "הרצל 15", apt: "8", signed: true },
-  { name: "דוד מזרחי", phone: "054-1112233", building: "הרצל 15", apt: "3", signed: true },
-  { name: "רחל אברמוב", phone: "050-4445566", building: "ביאליק 8", apt: "5", signed: false },
-  { name: "משה גולדברג", phone: "052-7778899", building: "ביאליק 8", apt: "2", signed: true },
-  { name: "מרים כהן", phone: "054-3334455", building: "ביאליק 8", apt: "7", signed: false },
-  { name: "אברהם שפירא", phone: "050-6667788", building: "ויצמן 3", apt: "1", signed: true },
-  { name: "אסתר רוזן", phone: "052-9990011", building: "ויצמן 3", apt: "4", signed: false },
-  { name: "יעקב בן דוד", phone: "054-2223344", building: "ויצמן 3", apt: "6", signed: true },
-  { name: "לאה פרץ", phone: "050-5556677", building: "הרצל 15", apt: "10", signed: false },
-];
+export const mockResidentsTable: ResidentRow[] = (
+  [
+    { name: "יוסי כהן", phone: "050-1234567", building: "הרצל 15", apt: "12", signed: false },
+    { name: "שרה לוי", phone: "052-9876543", building: "הרצל 15", apt: "8", signed: true },
+    { name: "דוד מזרחי", phone: "054-1112233", building: "הרצל 15", apt: "3", signed: true },
+    { name: "רחל אברמוב", phone: "050-4445566", building: "ביאליק 8", apt: "5", signed: false },
+    { name: "משה גולדברג", phone: "052-7778899", building: "ביאליק 8", apt: "2", signed: true },
+    { name: "מרים כהן", phone: "054-3334455", building: "ביאליק 8", apt: "7", signed: false },
+    { name: "אברהם שפירא", phone: "050-6667788", building: "ויצמן 3", apt: "1", signed: true },
+    { name: "אסתר רוזן", phone: "052-9990011", building: "ויצמן 3", apt: "4", signed: false },
+    { name: "יעקב בן דוד", phone: "054-2223344", building: "ויצמן 3", apt: "6", signed: true },
+    { name: "לאה פרץ", phone: "050-5556677", building: "הרצל 15", apt: "10", signed: false },
+  ] satisfies Omit<ResidentRow, "id">[]
+).map((row) => ({ id: `mock-${row.phone}`, ...row }));
 
 /** Anything the shared apartment explorer (plan + 3D tour) can display. */
 export type ApartmentModel = {

@@ -219,14 +219,15 @@ export async function getBuildingStats(projectId: string): Promise<BuildingStats
   const supabase = await supabaseUser();
   const { data, error } = await supabase
     .from("buildings")
-    .select("id, address, floors, status, residents(signed)")
+    .select("id, address, floors, status, residents(signed, archived_at)")
     .eq("project_id", projectId)
     .order("created_at")
     .order("id");
   if (error || !data) fail("buildings", error);
 
   return data.map((row) => {
-    const residents = row.residents as { signed: boolean }[];
+    // Archived residents don't count (same as the project totals).
+    const residents = (row.residents as { signed: boolean; archived_at: string | null }[]).filter((resident) => !resident.archived_at);
     return {
       id: row.id,
       address: row.address,
@@ -244,27 +245,29 @@ export async function getResidentsTable(projectId: string): Promise<ResidentRow[
   const supabase = await supabaseUser();
   const { data, error } = await supabase
     .from("residents")
-    .select("name, phone, apartment_number, signed, created_at, buildings!inner(address, project_id)")
+    .select("id, name, phone, email, apartment_number, signed, archived_at, created_at, buildings!inner(address, project_id)")
     .eq("buildings.project_id", projectId);
   if (error || !data) fail("residents", error);
 
+  const address = (row: (typeof data)[number]) => (row.buildings as unknown as { address: string }).address;
   return data
-    .map((row) => ({
-      name: row.name,
-      phone: row.phone,
-      building: (row.buildings as unknown as { address: string }).address,
-      apt: row.apartment_number,
-      signed: row.signed,
-      createdAt: row.created_at as string,
-    }))
     // Newest first (a resident added in the demo appears on top), then by building and apartment number.
     .sort(
       (a, b) =>
-        b.createdAt.localeCompare(a.createdAt) ||
-        a.building.localeCompare(b.building, "he") ||
-        Number(a.apt) - Number(b.apt),
+        String(b.created_at).localeCompare(String(a.created_at)) ||
+        address(a).localeCompare(address(b), "he") ||
+        Number(a.apartment_number) - Number(b.apartment_number),
     )
-    .map((row) => ({ name: row.name, phone: row.phone, building: row.building, apt: row.apt, signed: row.signed }));
+    .map((row) => ({
+      id: row.id,
+      name: row.name,
+      phone: row.phone,
+      email: row.email ?? undefined,
+      archived: Boolean(row.archived_at),
+      building: address(row),
+      apt: row.apartment_number,
+      signed: row.signed,
+    }));
 }
 
 export async function getDeveloperStats(projectId: string): Promise<DeveloperStats> {
