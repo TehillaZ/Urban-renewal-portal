@@ -4,6 +4,7 @@ import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useActiveProject } from "@/components/developer/ActiveProject";
+import { BuildingManager } from "@/components/developer/BuildingManager";
 import { DeveloperLayout } from "@/components/developer/DeveloperLayout";
 import { ResidentDirectory } from "@/components/developer/ResidentDirectory";
 import { ProjectTimeline } from "@/components/resident/ProjectTimeline";
@@ -23,19 +24,21 @@ type ProjectDetailViewProps = {
   documents: DocumentItem[];
   residents: ResidentRow[];
   buildings: BuildingStats[];
+  initialTab?: Tab;
 };
 
-type Tab = "residents" | "documents" | "settings" | "timeline";
+export type Tab = "residents" | "buildings" | "documents" | "settings" | "timeline";
 
 const tabs: { value: Tab; label: string }[] = [
   { value: "residents", label: "דיירים" },
+  { value: "buildings", label: "בניינים" },
   { value: "documents", label: "מסמכים" },
   { value: "settings", label: "הגדרות" },
   { value: "timeline", label: "ציר זמן" },
 ];
 
-export function ProjectDetailView({ project, documents, residents, buildings }: ProjectDetailViewProps) {
-  const [tab, setTab] = useState<Tab>("residents");
+export function ProjectDetailView({ project, documents, residents, buildings, initialTab = "residents" }: ProjectDetailViewProps) {
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [projectName, setProjectName] = useState(project.name);
   const [signatureTarget, setSignatureTarget] = useState(project.signatureTarget);
   const [isSaving, setIsSaving] = useState(false);
@@ -115,6 +118,8 @@ export function ProjectDetailView({ project, documents, residents, buildings }: 
         <Card>
           <div style={{ padding: 24 }}>
             {tab === "residents" ? <ResidentDirectory projectId={project.id} residents={residents} buildings={buildings} /> : null}
+
+            {tab === "buildings" ? <BuildingManager projectId={project.id} buildings={buildings} /> : null}
 
             {tab === "documents" ? (
               <div style={{ display: "grid", gap: 14 }}>

@@ -3,7 +3,7 @@
 import type { FormEvent } from "react";
 import { useState } from "react";
 import { ResidentTable, type ResidentTableRow } from "@/components/developer/ResidentTable";
-import { Button } from "@/components/ui/Button";
+import { Button, LinkButton } from "@/components/ui/Button";
 import { FilterChips } from "@/components/ui/FilterChips";
 import { Modal } from "@/components/ui/Modal";
 import { Toast, useToast } from "@/components/ui/Toast";
@@ -171,42 +171,60 @@ function DirectoryContent({
               <Button type="button" variant="ghost" onClick={() => setIsModalOpen(false)}>
                 ביטול
               </Button>
-              <Button type="submit" disabled={isSaving}>
-                {isSaving ? "שומר..." : "שמור"}
-              </Button>
+              {buildings.length ? (
+                <Button type="submit" disabled={isSaving}>
+                  {isSaving ? "שומר..." : "שמור"}
+                </Button>
+              ) : (
+                <LinkButton href={`/developer/projects/${projectId}?tab=buildings`}>+ הוסף בניין</LinkButton>
+              )}
             </>
           }
         >
-          <label className="field-label">
-            שם
-            <input className="field" name="name" required placeholder="שם מלא" />
-          </label>
-          <label className="field-label">
-            טלפון
-            <input className="field" name="phone" type="tel" dir="ltr" required pattern="05\d-?\d{7}" placeholder="050-0000000" />
-          </label>
-          <label className="field-label">
-            מייל (לכניסה לפורטל)
-            <input className="field" name="email" type="email" dir="ltr" autoComplete="off" placeholder="name@example.com" />
-          </label>
-          <div className="grid two-col" style={{ gap: 12 }}>
-            <label className="field-label">
-              בניין
-              <select className="field" name="building" defaultValue={building === "all" ? buildings[0]?.address : building}>
-                {buildings.map((item) => (
-                  <option key={item.id} value={item.address}>
-                    {item.address}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field-label">
-              מספר דירה
-              <input className="field" name="apt" required inputMode="numeric" placeholder="12" />
-            </label>
-          </div>
+          {buildings.length ? (
+            <ResidentFields buildings={buildings} defaultBuilding={building === "all" ? buildings[0]?.address : building} />
+          ) : (
+            <p className="muted" style={{ margin: 0 }}>
+              לפרויקט עוד אין בניינים. קודם מוסיפים בניין, ואז אפשר לשייך אליו דיירים.
+            </p>
+          )}
         </Modal>
       ) : null}
     </div>
+  );
+}
+
+function ResidentFields({ buildings, defaultBuilding }: { buildings: BuildingOption[]; defaultBuilding?: string }) {
+  return (
+    <>
+      <label className="field-label">
+        שם
+        <input className="field" name="name" required placeholder="שם מלא" />
+      </label>
+      <label className="field-label">
+        טלפון
+        <input className="field" name="phone" type="tel" dir="ltr" required pattern="05\d-?\d{7}" placeholder="050-0000000" />
+      </label>
+      <label className="field-label">
+        מייל (לכניסה לפורטל)
+        <input className="field" name="email" type="email" dir="ltr" autoComplete="off" placeholder="name@example.com" />
+      </label>
+      <div className="grid two-col" style={{ gap: 12 }}>
+        <label className="field-label">
+          בניין
+          <select className="field" name="building" defaultValue={defaultBuilding}>
+            {buildings.map((item) => (
+              <option key={item.id} value={item.address}>
+                {item.address}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field-label">
+          מספר דירה
+          <input className="field" name="apt" required inputMode="numeric" placeholder="12" />
+        </label>
+      </div>
+    </>
   );
 }

@@ -174,9 +174,9 @@ export const mockFaq = [
 ];
 
 export const mockBuildings = [
-  { id: "b1", address: "הרצל 15", floors: 5, residents: 20, signed: 14 },
-  { id: "b2", address: "ביאליק 8", floors: 4, residents: 18, signed: 12 },
-  { id: "b3", address: "ויצמן 3", floors: 3, residents: 12, signed: 8 },
+  { id: "b1", address: "הרצל 15", floors: 5, status: "occupied" as const, residents: 20, signed: 14 },
+  { id: "b2", address: "ביאליק 8", floors: 4, status: "occupied" as const, residents: 18, signed: 12 },
+  { id: "b3", address: "ויצמן 3", floors: 3, status: "occupied" as const, residents: 12, signed: 8 },
 ];
 
 export const mockDocuments: DocumentItem[] = [

@@ -1,3 +1,4 @@
+import type { BuildingStatus } from "@/lib/data/buildingStatus";
 import type { ApartmentModel, TimelineStep } from "@/lib/mock/data";
 
 // Shapes shared by the mock data and the Supabase queries — the UI only depends on these.
@@ -27,7 +28,7 @@ export type ApartmentFuture = ApartmentModel & {
   mamad: boolean;
 };
 
-export type BuildingStats = { id: string; address: string; floors: number; residents: number; signed: number };
+export type BuildingStats = { id: string; address: string; floors: number; status: BuildingStatus; residents: number; signed: number };
 
 export type DeveloperStats = {
   totalResidents: number;

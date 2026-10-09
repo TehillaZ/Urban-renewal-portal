@@ -5,11 +5,13 @@ import type { FormEvent } from "react";
 import { useState } from "react";
 import { DeveloperLayout } from "@/components/developer/DeveloperLayout";
 import { KpiCard } from "@/components/developer/KpiCard";
+import { Badge } from "@/components/ui/Badge";
 import { Button, LinkButton } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Modal } from "@/components/ui/Modal";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { Toast, useToast } from "@/components/ui/Toast";
+import { buildingStatusLabel } from "@/lib/data/buildingStatus";
 import type { BuildingStats, DeveloperStats, ProjectEvent, ProjectSummary } from "@/lib/data/types";
 
 type DeveloperDashboardViewProps = {
@@ -44,43 +46,58 @@ export function DeveloperDashboardView({ project, stats, buildings, events }: De
         <Card>
           <div style={{ display: "grid", gap: 18, padding: 24 }}>
             <h2 style={{ margin: 0 }}>התקדמות לפי בניין</h2>
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>בניין</th>
-                    <th>קומות</th>
-                    <th>דיירים</th>
-                    <th>חתומים</th>
-                    <th>אחוז</th>
-                    <th>
-                      <span className="visually-hidden">פעולות</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {buildings.map((building) => {
-                    const value = Math.round((building.signed / building.residents) * 100);
-                    return (
-                      <tr key={building.id}>
-                        <td>{building.address}</td>
-                        <td>{building.floors}</td>
-                        <td>{building.residents}</td>
-                        <td>{building.signed}</td>
-                        <td style={{ minWidth: 180 }}>
-                          <ProgressBar value={value} label={`${value}%`} />
-                        </td>
-                        <td>
-                          <Link className="button ghost" href={`/developer/residents?building=${encodeURIComponent(building.address)}`}>
-                            לדיירים ←
-                          </Link>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+            {buildings.length === 0 ? (
+              <div className="row-between">
+                <p className="muted" style={{ margin: 0 }}>
+                  עדיין אין בניינים בפרויקט.
+                </p>
+                <LinkButton href={`/developer/projects/${project.id}?tab=buildings`} variant="secondary">
+                  + הוסף בניין
+                </LinkButton>
+              </div>
+            ) : (
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>בניין</th>
+                      <th>קומות</th>
+                      <th>סטטוס</th>
+                      <th>דיירים</th>
+                      <th>חתומים</th>
+                      <th>אחוז</th>
+                      <th>
+                        <span className="visually-hidden">פעולות</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {buildings.map((building) => {
+                      const value = building.residents ? Math.round((building.signed / building.residents) * 100) : 0;
+                      return (
+                        <tr key={building.id}>
+                          <td>{building.address}</td>
+                          <td>{building.floors}</td>
+                          <td>
+                            <Badge>{buildingStatusLabel(building.status)}</Badge>
+                          </td>
+                          <td>{building.residents}</td>
+                          <td>{building.signed}</td>
+                          <td style={{ minWidth: 180 }}>
+                            <ProgressBar value={value} label={`${value}%`} />
+                          </td>
+                          <td>
+                            <Link className="button ghost" href={`/developer/residents?building=${encodeURIComponent(building.address)}`}>
+                              לדיירים ←
+                            </Link>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </Card>
 

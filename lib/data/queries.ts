@@ -219,7 +219,7 @@ export async function getBuildingStats(projectId: string): Promise<BuildingStats
   const supabase = await supabaseUser();
   const { data, error } = await supabase
     .from("buildings")
-    .select("id, address, floors, residents(signed)")
+    .select("id, address, floors, status, residents(signed)")
     .eq("project_id", projectId)
     .order("created_at")
     .order("id");
@@ -231,6 +231,7 @@ export async function getBuildingStats(projectId: string): Promise<BuildingStats
       id: row.id,
       address: row.address,
       floors: row.floors,
+      status: row.status,
       residents: residents.length,
       signed: residents.filter((resident) => resident.signed).length,
     };

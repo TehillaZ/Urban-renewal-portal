@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { requireAccount } from "@/lib/auth/session";
 import { ACTIVE_PROJECT_COOKIE } from "@/lib/data/activeProject";
+import { BUILDING_STATUSES, MAX_FLOORS, type BuildingStatus } from "@/lib/data/buildingStatus";
 import { PROJECT_STAGES, SIGNATURE_TARGETS, STARTING_STAGES } from "@/lib/data/projectStages";
 import { getCurrentResident, getProject } from "@/lib/data/queries";
 import { dataSource } from "@/lib/data/source";
@@ -165,6 +166,72 @@ export async function updateProject(
     .select("id");
   // No row back = RLS hid it (not this user's project).
   if (error || !data?.length) return { ok: false, error: "שמירת ההגדרות נכשלה" };
+
+  refreshAll();
+  return { ok: true };
+}
+
+type BuildingInput = { address: string; floors: number; status: BuildingStatus };
+
+function cleanBuildingInput(input: BuildingInput): BuildingInput | null {
+  const building = { address: input.address.trim(), floors: input.floors, status: input.status };
+  const valid =
+    building.address.length >= 2 &&
+    building.address.length <= 80 &&
+    Number.isInteger(building.floors) &&
+    building.floors >= 1 &&
+    building.floors <= MAX_FLOORS &&
+    BUILDING_STATUSES.some((item) => item.value === building.status);
+  return valid ? building : null;
+}
+
+const DUPLICATE_ADDRESS = "כבר יש בפרויקט בניין בכתובת הזו";
+
+/** Developer adds a building to a project. */
+export async function addBuilding(projectId: string, input: BuildingInput): Promise<ActionResult<{ buildingId: string }>> {
+  const building = cleanBuildingInput(input);
+  if (!building) return { ok: false, error: "פרטי הבניין אינם תקינים" };
+  if (dataSource === "mock") return { ok: true, buildingId: `mock-${Date.now()}` };
+
+  // Id made here, as in createProject, so nothing has to be read back through RLS after the insert.
+  const buildingId = randomUUID();
+  const supabase = await supabaseUser();
+  const { error } = await supabase.from("buildings").insert({ id: buildingId, project_id: projectId, ...building });
+  if (error) return { ok: false, error: error.code === "23505" ? DUPLICATE_ADDRESS : "הוספת הבניין נכשלה" };
+
+  refreshAll();
+  return { ok: true, buildingId };
+}
+
+/** Developer edits a building's address, floors or status. */
+export async function updateBuilding(buildingId: string, input: BuildingInput): Promise<ActionResult> {
+  const building = cleanBuildingInput(input);
+  if (!building) return { ok: false, error: "פרטי הבניין אינם תקינים" };
+  if (dataSource === "mock") return { ok: true };
+
+  const supabase = await supabaseUser();
+  const { data, error } = await supabase.from("buildings").update(building).eq("id", buildingId).select("id");
+  if (error) return { ok: false, error: error.code === "23505" ? DUPLICATE_ADDRESS : "שמירת הבניין נכשלה" };
+  if (!data.length) return { ok: false, error: "הבניין לא נמצא" };
+
+  refreshAll();
+  return { ok: true };
+}
+
+/** Developer deletes an empty building. Buildings with residents are kept (deleting would cascade to the residents). */
+export async function deleteBuilding(buildingId: string): Promise<ActionResult> {
+  if (dataSource === "mock") return { ok: true };
+
+  const supabase = await supabaseUser();
+  const { count, error: countError } = await supabase
+    .from("residents")
+    .select("id", { count: "exact", head: true })
+    .eq("building_id", buildingId);
+  if (countError) return { ok: false, error: "מחיקת הבניין נכשלה" };
+  if (count) return { ok: false, error: "בבניין יש דיירים — קודם יש להעביר או למחוק אותם" };
+
+  const { data, error } = await supabase.from("buildings").delete().eq("id", buildingId).select("id");
+  if (error || !data.length) return { ok: false, error: "מחיקת הבניין נכשלה" };
 
   refreshAll();
   return { ok: true };
