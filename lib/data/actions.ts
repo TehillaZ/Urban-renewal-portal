@@ -3,6 +3,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
+import { after } from "next/server";
 import { countRooms, type ApartmentType } from "@/lib/apartment/types";
 import { authUsersByEmail, requireAccount } from "@/lib/auth/session";
 import { ACTIVE_PROJECT_COOKIE, ADMIN_COMPANY_COOKIE } from "@/lib/data/activeProject";
@@ -12,6 +13,9 @@ import { DOCUMENT_LIMITS, DOCUMENT_TYPES } from "@/lib/data/documentTypes";
 import { PROJECT_STAGES, SIGNATURE_TARGETS, STARTING_STAGES } from "@/lib/data/projectStages";
 import { getCurrentResident, getProject } from "@/lib/data/queries";
 import { dataSource } from "@/lib/data/source";
+import { APP_TIME_ZONE } from "@/lib/dates";
+import { companyDeveloperEmails, projectEmailContext, sendProjectEmails, type OutgoingEmail } from "@/lib/email/notify";
+import { inviteEmail, newSignatureAlertEmail, projectUpdateEmail, signatureConfirmationEmail, signatureRequestEmail } from "@/lib/email/templates";
 import type { ApartmentFuture, StaffRole } from "@/lib/data/types";
 import { mockApartmentTypes, type DocumentItem, type ResidentRow } from "@/lib/mock/data";
 import { supabaseAdmin, supabaseUser } from "@/lib/supabase/server";
@@ -25,6 +29,51 @@ const MAX_SIGNATURE_BYTES = 500_000;
 function refreshAll() {
   // Every screen reads the same few tables; refresh them all after a write.
   revalidatePath("/", "layout");
+}
+
+// ---------- Emails (lib/email/notify.ts) ----------
+// Batch emails go out in after(): once the action has answered, so saving stays fast and a failed send never
+// undoes the action. Links are built from the request, so they point at whichever site (local/Vercel) was used.
+
+async function portalUrl(path: string) {
+  const requestHeaders = await headers();
+  const origin = requestHeaders.get("origin") ?? `${requestHeaders.get("x-forwarded-proto") ?? "https"}://${requestHeaders.get("host")}`;
+  return `${origin}${path}`;
+}
+
+type EmailResident = { name: string; email: string };
+
+/** Residents of a project with a login email (archived ones left out); optionally only those who haven't signed. */
+async function residentsWithEmail(projectId: string, onlyUnsigned: boolean): Promise<EmailResident[]> {
+  let query = (await supabaseUser())
+    .from("residents")
+    .select("name, email, buildings!inner(project_id)")
+    .eq("buildings.project_id", projectId)
+    .is("archived_at", null)
+    .not("email", "is", null);
+  if (onlyUnsigned) query = query.eq("signed", false);
+  const { data } = await query;
+  return (data ?? []).map((row) => ({ name: row.name, email: row.email as string }));
+}
+
+/** force = a click on "send again", which goes out even when the company turned new-resident invites off. */
+async function sendInvites(projectId: string, residents: EmailResident[], link: string, force: boolean) {
+  const context = await projectEmailContext(projectId);
+  if (!force && !context.enabled("resident_invite")) return null;
+  return sendProjectEmails(
+    projectId,
+    "invite",
+    residents.map((resident) => ({ to: resident.email, ...inviteEmail({ ...context, residentName: resident.name, link }) })),
+  );
+}
+
+async function sendSignatureRequests(projectId: string, residents: EmailResident[], documentTitle: string, reminder: boolean, link: string) {
+  const context = await projectEmailContext(projectId);
+  return sendProjectEmails(
+    projectId,
+    "signature_request",
+    residents.map((resident) => ({ to: resident.email, ...signatureRequestEmail({ ...context, residentName: resident.name, documentTitle, reminder, link }) })),
+  );
 }
 
 /** Resident signs the agreement. The signatures trigger marks them signed, updates the % and logs the event. */
@@ -70,6 +119,30 @@ export async function signAgreement(signatureDataUrl: string): Promise<ActionRes
   if (error) {
     return { ok: false, error: "שמירת החתימה נכשלה. נסו שוב." };
   }
+
+  // The resident's receipt always goes out; the developers' alert follows the company setting.
+  const { email } = await requireAccount();
+  const [residentLink, developerLink] = await Promise.all([portalUrl("/sign"), portalUrl("/developer")]);
+  after(async () => {
+    const context = await projectEmailContext(resident.projectId);
+    const signedAtText = new Date(signedAt).toLocaleString("he-IL", { dateStyle: "long", timeStyle: "short", timeZone: APP_TIME_ZONE });
+    await sendProjectEmails(resident.projectId, "signature_confirmation", [
+      { to: email, ...signatureConfirmationEmail({ ...context, residentName: resident.name, signedAt: signedAtText, link: residentLink }) },
+    ]);
+    if (!context.enabled("signature_alert") || !context.companyId) return;
+    const [developers, { data: project }] = await Promise.all([
+      companyDeveloperEmails(context.companyId),
+      supabaseAdmin().from("projects").select("signed_count, total_residents").eq("id", resident.projectId).single(),
+    ]);
+    const alert = newSignatureAlertEmail({
+      ...context,
+      residentName: resident.name,
+      signedCount: project?.signed_count ?? 0,
+      totalResidents: project?.total_residents ?? 0,
+      link: developerLink,
+    });
+    await sendProjectEmails(resident.projectId, "signature_alert", developers.map((to): OutgoingEmail => ({ to, ...alert })));
+  });
 
   refreshAll();
   return { ok: true, signedAt };
@@ -359,8 +432,62 @@ export async function addResident(input: ResidentInput, projectId: string): Prom
   });
   if (error) return { ok: false, error: error.code === "23505" ? DUPLICATE_RESIDENT : "שמירת הדייר נכשלה" };
 
+  if (resident.email) {
+    const link = await portalUrl("/login");
+    const invitee = { name: resident.name, email: resident.email };
+    after(() => sendInvites(projectId, [invitee], link, false));
+  }
   refreshAll();
   return { ok: true, resident };
+}
+
+/** Developer clicks "send the invitation again". Sent right away, so the toast can say what really happened. */
+export async function resendResidentInvite(residentId: string): Promise<ActionResult<{ message: string }>> {
+  if (dataSource === "mock") return { ok: true, message: "ההזמנה נשלחה" };
+  const { data: resident } = await (await supabaseUser())
+    .from("residents")
+    .select("name, email, archived_at, buildings(project_id)")
+    .eq("id", residentId)
+    .maybeSingle();
+  if (!resident || resident.archived_at) return { ok: false, error: "הדייר לא נמצא" };
+  if (!resident.email) return { ok: false, error: "לדייר אין מייל — הוסיפו מייל בעריכת הדייר" };
+
+  const projectId = (resident.buildings as unknown as { project_id: string }).project_id;
+  const summary = await sendInvites(projectId, [{ name: resident.name, email: resident.email }], await portalUrl("/login"), true);
+  refreshAll();
+  return { ok: true, message: summary?.description ?? "" };
+}
+
+/** Developer clicks "remind to sign" for one resident who hasn't signed. Sent right away. */
+export async function remindResidentToSign(residentId: string): Promise<ActionResult<{ message: string }>> {
+  if (dataSource === "mock") return { ok: true, message: "התזכורת נשלחה" };
+  const supabase = await supabaseUser();
+  const { data: resident } = await supabase
+    .from("residents")
+    .select("name, email, signed, archived_at, buildings(project_id)")
+    .eq("id", residentId)
+    .maybeSingle();
+  if (!resident || resident.archived_at) return { ok: false, error: "הדייר לא נמצא" };
+  if (resident.signed) return { ok: false, error: "הדייר כבר חתם" };
+  if (!resident.email) return { ok: false, error: "לדייר אין מייל — הוסיפו מייל בעריכת הדייר" };
+
+  const projectId = (resident.buildings as unknown as { project_id: string }).project_id;
+  const { data: agreement } = await supabase
+    .from("documents")
+    .select("title")
+    .eq("project_id", projectId)
+    .eq("type", "agreement")
+    .limit(1)
+    .maybeSingle();
+  const summary = await sendSignatureRequests(
+    projectId,
+    [{ name: resident.name, email: resident.email }],
+    agreement?.title ?? "הסכם הפינוי-בינוי",
+    true,
+    await portalUrl("/sign"),
+  );
+  refreshAll();
+  return { ok: true, message: summary.description };
 }
 
 /** Developer edits a resident: details, login email, apartment, or a move to another building of the same project. */
@@ -511,6 +638,10 @@ export async function createDocument(projectId: string, input: DocumentInput): P
   });
   if (error) return { ok: false, error: "שמירת המסמך נכשלה" };
 
+  if (document.requiresSignature) {
+    const [residents, link] = await Promise.all([residentsWithEmail(projectId, true), portalUrl("/sign")]);
+    if (residents.length) after(() => sendSignatureRequests(projectId, residents, document.title, false, link));
+  }
   refreshAll();
   return { ok: true, document };
 }
@@ -714,6 +845,18 @@ export async function advanceProjectStage(projectId: string): Promise<ActionResu
   const { error } = await supabase.from("projects").update({ progress_stage: next.stage, timeline }).eq("id", projectId);
   if (error) return { ok: false, error: "עדכון השלב נכשל" };
 
+  const [residents, link] = await Promise.all([residentsWithEmail(projectId, false), portalUrl("/dashboard")]);
+  if (residents.length) {
+    after(async () => {
+      const context = await projectEmailContext(projectId);
+      if (!context.enabled("stage_update")) return;
+      await sendProjectEmails(
+        projectId,
+        "project_update",
+        residents.map((resident) => ({ to: resident.email, ...projectUpdateEmail({ ...context, residentName: resident.name, stage: next.stage, link }) })),
+      );
+    });
+  }
   refreshAll();
   return { ok: true, stage: next.stage };
 }

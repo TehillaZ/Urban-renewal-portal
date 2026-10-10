@@ -30,6 +30,7 @@ const eventIcons: Record<string, string> = {
   invite: "+",
   stage_change: "➜",
   login: "⇥",
+  email: "✉",
   view_document: "◉",
   document_upload: "▤",
   project_created: "★",

@@ -9,7 +9,15 @@ import { Button, LinkButton } from "@/components/ui/Button";
 import { FilterChips } from "@/components/ui/FilterChips";
 import { Modal } from "@/components/ui/Modal";
 import { Toast, useToast } from "@/components/ui/Toast";
-import { addResident, deleteResident, setResidentArchived, setResidentSigned, updateResident } from "@/lib/data/actions";
+import {
+  addResident,
+  deleteResident,
+  remindResidentToSign,
+  resendResidentInvite,
+  setResidentArchived,
+  setResidentSigned,
+  updateResident,
+} from "@/lib/data/actions";
 import type { ResidentRow } from "@/lib/mock/data";
 import { useMockSession } from "@/lib/mock/session";
 
@@ -222,7 +230,14 @@ function DirectoryContent({
           onRemove={(resident) => setDialog({ kind: "remove", resident })}
           onRestore={handleRestore}
           onToggleSigned={handleToggleSigned}
-          onRemind={(resident) => showToast(`תזכורת לחתימה נשלחה ל${resident.name}`)}
+          onRemind={async (resident) => {
+            const result = await remindResidentToSign(resident.id);
+            showToast(result.ok ? result.message : result.error);
+          }}
+          onInvite={async (resident) => {
+            const result = await resendResidentInvite(resident.id);
+            showToast(result.ok ? result.message : result.error);
+          }}
         />
       ) : (
         <div className="empty-state">

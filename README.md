@@ -95,6 +95,20 @@ EMAIL_FROM="Renewal <login@your-domain.com>"   # optional; default onboarding@re
   The link needs Supabase → Authentication → **URL Configuration** → Redirect URLs `http://localhost:3000/**`
   (and your Vercel URL).
 
+**Project emails** (`lib/email/notify.ts`, templates in `lib/email/templates.ts`) — resident invitation, project-stage
+update, signature request/reminder, signature confirmation + developer alert. They follow the company's notification
+switches (developer → הגדרות), go out after the action has answered, and each send is logged as an `email` event
+(who got it, who didn't and why) that shows in the developer's activity list. They share the daily cap with login codes
+(90/day in total, login codes first).
+
+```env
+EMAIL_ONLY_TO=you@gmail.com   # while there is no verified domain: only this address gets project emails
+```
+
+Set `EMAIL_ONLY_TO` (in Vercel too) to the Resend account owner's email until a domain is verified; other recipients are
+then logged as "not sent (no domain)" instead of being refused by Resend. Remove it once `EMAIL_FROM` is on a verified
+domain, and everyone gets their emails.
+
 **Picking a role at login (demo)**
 Emails listed in `MULTI_ROLE_EMAILS` (comma-separated, set in Vercel and/or `.env.local`) get a "היכנס בתור" picker
 (resident / developer / admin) next to the code field. The pick is applied after the code is verified: developer/admin

@@ -73,7 +73,7 @@ export function ProjectDetailView({ project, documents, residents, buildings, in
         current: index === currentIndex + 1,
       })),
     );
-    showToast(`הפרויקט עבר לשלב "${nextStage}" — נשלח עדכון לכל הדיירים`);
+    showToast(`הפרויקט עבר לשלב "${nextStage}" — הדיירים יקבלו עדכון במייל`);
   }
 
   async function handleSaveSettings(event: FormEvent<HTMLFormElement>) {

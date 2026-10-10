@@ -15,7 +15,10 @@ type ResidentTableProps = {
   /** Delete (never signed) or archive (signed). */
   onRemove: (resident: ResidentTableRow) => void;
   onRestore: (resident: ResidentTableRow) => void;
+  /** Email a signing reminder (unsigned residents with an email). */
   onRemind: (resident: ResidentTableRow) => void;
+  /** Email the portal invitation again (residents with an email). */
+  onInvite: (resident: ResidentTableRow) => void;
   onToggleSigned: (resident: ResidentTableRow) => void;
 };
 
@@ -24,7 +27,8 @@ function rowActions(resident: ResidentTableRow, props: ResidentTableProps) {
   return [
     { label: "עריכה", onSelect: () => props.onEdit(resident) },
     { label: "דירה עתידית", onSelect: () => props.onApartment(resident) },
-    ...(resident.signed ? [] : [{ label: "שלח תזכורת לחתימה", onSelect: () => props.onRemind(resident) }]),
+    ...(resident.email ? [{ label: "שלח הזמנה שוב", onSelect: () => props.onInvite(resident) }] : []),
+    ...(resident.signed || !resident.email ? [] : [{ label: "שלח תזכורת לחתימה", onSelect: () => props.onRemind(resident) }]),
     { label: resident.signed ? "סמן כממתין" : "סמן כחתום", onSelect: () => props.onToggleSigned(resident) },
     { label: resident.signed ? "העברה לארכיון" : "מחיקה", onSelect: () => props.onRemove(resident) },
   ];
