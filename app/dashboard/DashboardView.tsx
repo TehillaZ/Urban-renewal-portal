@@ -9,7 +9,9 @@ import { ProjectTimeline } from "@/components/resident/ProjectTimeline";
 import { ApartmentPending } from "@/components/resident/ApartmentPending";
 import { ResidentLayout } from "@/components/resident/ResidentLayout";
 import { useResidentStatus } from "@/components/resident/useResidentStatus";
-import type { ApartmentFuture, ProjectSummary } from "@/lib/data/types";
+import { APP_NAME, useCompanyBrand } from "@/components/ui/BrandMark";
+import { LiveRefresh } from "@/components/ui/LiveRefresh";
+import type { ApartmentFuture, ProjectSummary, ProjectUpdate } from "@/lib/data/types";
 import type { Resident } from "@/lib/mock/data";
 import { formatHebrewDate, useMockSession } from "@/lib/mock/session";
 
@@ -19,9 +21,11 @@ type DashboardViewProps = {
   /** Null until the developer sets up this resident's future apartment. */
   apartment: ApartmentFuture | null;
   documentCount: number;
+  updates: ProjectUpdate[];
 };
 
-export function DashboardView({ resident: serverResident, project, apartment, documentCount: serverDocumentCount }: DashboardViewProps) {
+export function DashboardView({ resident: serverResident, project, apartment, documentCount: serverDocumentCount, updates }: DashboardViewProps) {
+  const companyName = useCompanyBrand()?.name ?? APP_NAME;
   const { variant } = useMockSession();
   const { resident, isSigned } = useResidentStatus(serverResident);
   const documentCount = variant === "empty" ? 0 : serverDocumentCount;
@@ -78,6 +82,28 @@ export function DashboardView({ resident: serverResident, project, apartment, do
           </div>
         </Card>
 
+        {updates.length ? (
+          <Card>
+            <div style={{ display: "grid", gap: 14, padding: 24 }}>
+              <h2 style={{ margin: 0 }}>עדכונים מהפרויקט</h2>
+              <ul className="update-list">
+                {updates.map((update) => (
+                  <li key={update.id}>
+                    <div className="row-between">
+                      <strong>{update.title}</strong>
+                      <time className="muted" dateTime={update.createdAt}>
+                        {formatHebrewDate(update.createdAt)}
+                      </time>
+                    </div>
+                    {update.kind === "stage" ? <Badge>שלב בפרויקט</Badge> : null}
+                    {update.body ? <p className="update-body">{update.body}</p> : null}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </Card>
+        ) : null}
+
         <div className="grid three-col">
           <Card>
             <div className="quick-card">
@@ -118,7 +144,7 @@ export function DashboardView({ resident: serverResident, project, apartment, do
             <div>
               <h3 style={{ margin: 0 }}>פרויקטים קודמים של החברה</h3>
               <p className="muted" style={{ marginBottom: 0 }}>
-                ראו לפני ואחרי בפרויקטים שדקל בנייה כבר השלימה.
+                ראו לפני ואחרי בפרויקטים ש{companyName} כבר השלימה.
               </p>
             </div>
             <LinkButton href="/completed-projects" variant="secondary">
@@ -127,6 +153,7 @@ export function DashboardView({ resident: serverResident, project, apartment, do
           </div>
         </Card>
       </div>
+      <LiveRefresh projectId={project.id} />
     </ResidentLayout>
   );
 }

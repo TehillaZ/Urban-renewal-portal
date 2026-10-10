@@ -6,7 +6,7 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 // records every send. Called from server actions after they have checked the user may do the action; runs with
 // the admin client because the event log and staff list are not writable/readable by developers or residents.
 
-export type EmailKind = "invite" | "project_update" | "signature_request" | "signature_confirmation" | "signature_alert";
+export type EmailKind = "invite" | "project_update" | "signature_request" | "signature_confirmation" | "signature_alert" | "announcement";
 
 export type OutgoingEmail = { to: string; subject: string; html: string };
 
@@ -18,6 +18,7 @@ const KIND_LABELS: Record<EmailKind, string> = {
   signature_request: "מייל בקשת חתימה",
   signature_confirmation: "מייל אישור חתימה",
   signature_alert: "התראה ליזם על חתימה",
+  announcement: "מייל עדכון מהפרויקט",
 };
 
 // Resend's free plan: 100 emails a day. Login codes (lib/auth/actions.ts) share it and come first, so project

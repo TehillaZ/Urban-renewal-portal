@@ -86,3 +86,9 @@ export type AdminAnalytics = {
 
 /** A project's signing progress at the end of each recent month (project_signing_progress()). */
 export type SigningProgressPoint = { month: string; signed: number; total: number };
+
+/** Who a developer's update is for: everyone, residents who haven't signed, or one building (its id). */
+export type AnnouncementAudience = "all" | "pending" | string;
+
+/** An item in the resident's "updates from the project" card: a developer update or a stage change. */
+export type ProjectUpdate = { id: string; kind: "announcement" | "stage"; title: string; body: string; createdAt: string };

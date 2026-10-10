@@ -15,8 +15,8 @@ import { getCurrentResident, getProject } from "@/lib/data/queries";
 import { dataSource } from "@/lib/data/source";
 import { APP_TIME_ZONE } from "@/lib/dates";
 import { companyDeveloperEmails, projectEmailContext, sendProjectEmails, type OutgoingEmail } from "@/lib/email/notify";
-import { inviteEmail, newSignatureAlertEmail, projectUpdateEmail, signatureConfirmationEmail, signatureRequestEmail } from "@/lib/email/templates";
-import type { ApartmentFuture, StaffRole } from "@/lib/data/types";
+import { announcementEmail, inviteEmail, newSignatureAlertEmail, projectUpdateEmail, signatureConfirmationEmail, signatureRequestEmail } from "@/lib/email/templates";
+import type { AnnouncementAudience, ApartmentFuture, StaffRole } from "@/lib/data/types";
 import { mockApartmentTypes, type DocumentItem, type ResidentRow } from "@/lib/mock/data";
 import { supabaseAdmin, supabaseUser } from "@/lib/supabase/server";
 
@@ -859,6 +859,72 @@ export async function advanceProjectStage(projectId: string): Promise<ActionResu
   }
   refreshAll();
   return { ok: true, stage: next.stage };
+}
+
+export type AnnouncementInput = { audience: AnnouncementAudience; subject: string; message: string };
+
+/**
+ * Developer sends an update to residents: saved as an "announcement" event (the residents' dashboards show it, live)
+ * and emailed to the chosen residents who have an email.
+ */
+export async function sendAnnouncement(projectId: string, input: AnnouncementInput): Promise<ActionResult<{ message: string }>> {
+  const subject = input.subject.trim();
+  const message = input.message.trim();
+  if (subject.length < 2 || subject.length > 120 || message.length < 2 || message.length > 2000) {
+    return { ok: false, error: "יש למלא נושא והודעה" };
+  }
+  if (dataSource === "mock") return { ok: true, message: "העדכון נשלח" };
+
+  // Who it is for — read as the developer, so RLS also confirms the project is theirs.
+  const supabase = await supabaseUser();
+  let query = supabase
+    .from("residents")
+    .select("name, email, building_id, buildings!inner(project_id, address)")
+    .eq("buildings.project_id", projectId)
+    .is("archived_at", null);
+  if (input.audience === "pending") query = query.eq("signed", false);
+  else if (input.audience !== "all") query = query.eq("building_id", input.audience);
+  const { data: residents, error } = await query;
+  if (error || !residents) return { ok: false, error: "שליחת העדכון נכשלה" };
+  if (!residents.length) return { ok: false, error: "אין דיירים בקבוצה שנבחרה" };
+
+  const audienceLabel =
+    input.audience === "all"
+      ? "כל הדיירים"
+      : input.audience === "pending"
+        ? "ממתינים לחתימה"
+        : (residents[0].buildings as unknown as { address: string }).address;
+  // Developers can only read events (RLS), so the event is written with the admin client after the check above.
+  const { error: insertError } = await supabaseAdmin()
+    .from("events")
+    .insert({
+      project_id: projectId,
+      type: "announcement",
+      description: subject,
+      metadata: { subject, message, audience: input.audience, audience_label: audienceLabel, residents: residents.length },
+    });
+  if (insertError) return { ok: false, error: "שמירת העדכון נכשלה" };
+
+  const withEmail = residents.filter((resident) => resident.email);
+  if (withEmail.length) {
+    const link = await portalUrl("/dashboard");
+    after(async () => {
+      const context = await projectEmailContext(projectId);
+      await sendProjectEmails(
+        projectId,
+        "announcement",
+        withEmail.map((resident) => ({
+          to: resident.email as string,
+          ...announcementEmail({ ...context, residentName: resident.name, subject, message, link }),
+        })),
+      );
+    });
+  }
+  refreshAll();
+  return {
+    ok: true,
+    message: `העדכון נשמר ויוצג ל-${residents.length} דיירים${withEmail.length ? ` · נשלח במייל ל-${withEmail.length} דיירים עם מייל` : ""}`,
+  };
 }
 
 // ---------- Admin: staff (developer/admin logins) ----------

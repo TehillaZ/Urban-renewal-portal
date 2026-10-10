@@ -2605,3 +2605,33 @@ th {
   font-size: 0.78rem;
   text-align: center;
 }
+
+/* Resident dashboard: "updates from the project". */
+.update-list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.update-list li {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-elevated);
+}
+
+.update-list .row-between {
+  width: 100%;
+}
+
+.update-body {
+  margin: 0;
+  color: var(--text-secondary);
+  line-height: 1.6;
+  white-space: pre-line;
+}

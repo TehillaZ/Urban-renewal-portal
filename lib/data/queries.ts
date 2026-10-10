@@ -5,7 +5,7 @@ import { cache } from "react";
 import { ACTIVE_PROJECT_COOKIE, ADMIN_COMPANY_COOKIE } from "@/lib/data/activeProject";
 import { toNotificationSettings } from "@/lib/data/companySettings";
 import { dataSource } from "@/lib/data/source";
-import type { AdminAnalytics, ApartmentFuture, BuildingStats, CompanyOption, CompanySettings, CompanyStats, DeveloperStats, ProjectEvent, ProjectSummary, SigningProgressPoint, StaffMember, StaffRole } from "@/lib/data/types";
+import type { AdminAnalytics, ApartmentFuture, BuildingStats, CompanyOption, CompanySettings, CompanyStats, DeveloperStats, ProjectEvent, ProjectSummary, ProjectUpdate, SigningProgressPoint, StaffMember, StaffRole } from "@/lib/data/types";
 import {
   mockApartmentFuture,
   mockBuildings,
@@ -312,6 +312,42 @@ export async function getCompanyStats(): Promise<CompanyStats[]> {
     signed: Number(row.signed),
     staff: Number(row.staff),
   }));
+}
+
+/**
+ * The resident's "updates from the project" card: the developer's updates meant for them (everyone, their building,
+ * or "not signed yet" while they haven't signed) and stage changes, newest first. RLS only lets residents read these
+ * two event types of their own project.
+ */
+export async function getProjectUpdates(resident: Resident, limit = 5): Promise<ProjectUpdate[]> {
+  if (dataSource === "mock") return [];
+
+  const supabase = await supabaseUser();
+  const [{ data: self }, { data, error }] = await Promise.all([
+    supabase.from("residents").select("building_id").eq("id", resident.id).single(),
+    supabase
+      .from("events")
+      .select("id, type, description, metadata, created_at")
+      .eq("project_id", resident.projectId)
+      .in("type", ["announcement", "stage_change"])
+      .order("created_at", { ascending: false })
+      .limit(30),
+  ]);
+  if (error || !data) fail("project updates", error);
+
+  return data
+    .filter((row) => {
+      if (row.type !== "announcement") return true;
+      const audience = (row.metadata as { audience?: string }).audience ?? "all";
+      return audience === "all" || (audience === "pending" ? !resident.signed : audience === self?.building_id);
+    })
+    .slice(0, limit)
+    .map((row) => {
+      const metadata = row.metadata as { subject?: string; message?: string };
+      return row.type === "announcement"
+        ? { id: row.id, kind: "announcement" as const, title: metadata.subject ?? row.description, body: metadata.message ?? "", createdAt: row.created_at }
+        : { id: row.id, kind: "stage" as const, title: row.description, body: "", createdAt: row.created_at };
+    });
 }
 
 /** Admin analytics screen, from the database in one call. */

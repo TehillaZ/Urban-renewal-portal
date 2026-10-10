@@ -9,9 +9,11 @@ import { Badge } from "@/components/ui/Badge";
 import { Button, LinkButton } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ColumnChart } from "@/components/ui/ColumnChart";
+import { LiveRefresh } from "@/components/ui/LiveRefresh";
 import { Modal } from "@/components/ui/Modal";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { Toast, useToast } from "@/components/ui/Toast";
+import { sendAnnouncement } from "@/lib/data/actions";
 import { buildingStatusLabel } from "@/lib/data/buildingStatus";
 import type { BuildingStats, DeveloperStats, ProjectEvent, ProjectSummary, SigningProgressPoint } from "@/lib/data/types";
 import { APP_TIME_ZONE, monthLabel } from "@/lib/dates";
@@ -34,16 +36,27 @@ const eventIcons: Record<string, string> = {
   view_document: "◉",
   document_upload: "▤",
   project_created: "★",
+  announcement: "📣",
 };
 
 export function DeveloperDashboardView({ project, stats, buildings, events, progress }: DeveloperDashboardViewProps) {
   const [isUpdateOpen, setIsUpdateOpen] = useState(false);
   const { toast, showToast } = useToast();
 
-  function handleSendUpdate(event: FormEvent<HTMLFormElement>) {
+  const [isSending, setIsSending] = useState(false);
+
+  async function handleSendUpdate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setIsUpdateOpen(false);
-    showToast(`העדכון נשלח ל-${stats.totalResidents} דיירים`);
+    const formData = new FormData(event.currentTarget);
+    setIsSending(true);
+    const result = await sendAnnouncement(project.id, {
+      audience: String(formData.get("audience") ?? "all"),
+      subject: String(formData.get("subject") ?? ""),
+      message: String(formData.get("message") ?? ""),
+    });
+    setIsSending(false);
+    showToast(result.ok ? result.message : result.error);
+    if (result.ok) setIsUpdateOpen(false);
   }
 
   return (
@@ -181,13 +194,15 @@ export function DeveloperDashboardView({ project, stats, buildings, events, prog
               <Button type="button" variant="ghost" onClick={() => setIsUpdateOpen(false)}>
                 ביטול
               </Button>
-              <Button type="submit">שלח</Button>
+              <Button type="submit" disabled={isSending}>
+                {isSending ? "שולח..." : "שלח"}
+              </Button>
             </>
           }
         >
           <label className="field-label">
             נמענים
-            <select className="field" defaultValue="all">
+            <select className="field" name="audience" defaultValue="all">
               <option value="all">כל הדיירים ({stats.totalResidents})</option>
               <option value="pending">ממתינים לחתימה ({stats.pendingSignatures})</option>
               {buildings.map((building) => (
@@ -199,14 +214,15 @@ export function DeveloperDashboardView({ project, stats, buildings, events, prog
           </label>
           <label className="field-label">
             נושא
-            <input className="field" required placeholder="לדוגמה: התקבל היתר בנייה" />
+            <input className="field" name="subject" required minLength={2} maxLength={120} placeholder="לדוגמה: התקבל היתר בנייה" />
           </label>
           <label className="field-label">
             הודעה
-            <textarea className="field" required rows={4} placeholder="תוכן העדכון שיישלח במייל ויוצג בדשבורד הדייר" />
+            <textarea className="field" name="message" required minLength={2} maxLength={2000} rows={4} placeholder="תוכן העדכון שיישלח במייל ויוצג בדשבורד הדייר" />
           </label>
         </Modal>
       ) : null}
+      <LiveRefresh projectId={project.id} />
     </DeveloperLayout>
   );
 }

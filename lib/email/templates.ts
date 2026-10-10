@@ -126,3 +126,17 @@ export function newSignatureAlertEmail({ residentName, projectName, signedCount,
     ),
   };
 }
+
+export function announcementEmail({ residentName, projectName, subject, message, link }: ProjectEmailContext & { residentName: string; subject: string; message: string }) {
+  const body = escapeHtml(message).replace(/\n/g, "<br>");
+  return {
+    subject: `${subject} — ${projectName}`,
+    html: layout(
+      escapeHtml(subject),
+      `${paragraph(`שלום ${escapeHtml(residentName)},`)}
+          ${paragraph(body)}
+          ${button(link, "לעדכונים בפורטל")}
+          ${loginHint}`,
+    ),
+  };
+}
