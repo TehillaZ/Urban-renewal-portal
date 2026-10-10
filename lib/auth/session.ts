@@ -67,3 +67,16 @@ export async function linkAccount(userId: string, rawEmail: string): Promise<Rol
   const { error } = await admin.from("profiles").upsert({ id: userId, role: "resident", company_id: building.projects.company_id });
   return error ? null : "resident";
 }
+
+/** Login accounts (auth.users) by lowercase email — for the staff screen. Admin client: only call after checking the caller is an admin. */
+export async function authUsersByEmail(): Promise<Map<string, { id: string; lastSignInAt: string | null }>> {
+  const users = new Map<string, { id: string; lastSignInAt: string | null }>();
+  const admin = supabaseAdmin();
+  for (let page = 1; ; page++) {
+    const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
+    if (error) break;
+    data.users.forEach((user) => user.email && users.set(user.email.toLowerCase(), { id: user.id, lastSignInAt: user.last_sign_in_at ?? null }));
+    if (data.users.length < 1000) break;
+  }
+  return users;
+}

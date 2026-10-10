@@ -4,6 +4,7 @@ import { SidebarLayout } from "@/components/ui/SidebarLayout";
 const navItems = [
   { href: "/admin", label: "דשבורד" },
   { href: "/admin/analytics", label: "אנליטיקות" },
+  { href: "/admin/staff", label: "צוות והרשאות" },
 ];
 
 type AdminLayoutProps = {

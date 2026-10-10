@@ -48,3 +48,17 @@ export type CompanyBrand = { name: string; logoUrl: string | null };
 export type CompanySettings = CompanyBrand & { id: string; contactEmail: string; notifications: NotificationSettings };
 
 export type ProjectEvent = { id: string; type: string; description: string; createdAt: string };
+
+export type StaffRole = "developer" | "admin";
+
+/** A developer/admin email allowed to log in (the staff table), for the admin's staff screen. */
+export type StaffMember = {
+  email: string;
+  role: StaffRole;
+  companyId: string | null;
+  companyName: string | null;
+  /** Last login (ISO), or null when the email never logged in. */
+  lastSignInAt: string | null;
+  /** A MULTI_ROLE_EMAILS demo email: its row is rewritten by the role picked at each login. */
+  demo: boolean;
+};

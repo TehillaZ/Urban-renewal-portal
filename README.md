@@ -67,8 +67,8 @@ link). Only registered emails can log in, and the role comes from the database:
 | Role | Where the email is registered |
 |------|-------------------------------|
 | resident | `residents.email` — the developer fills it in when adding a resident, or `npm run user:add -- <email> resident <phone>` |
-| developer | `staff` table — `npm run user:add -- <email> developer` (linked to the first company) |
-| admin | `staff` table — `npm run user:add -- <email> admin` |
+| developer | `staff` table — an admin adds it in **צוות והרשאות** (`/admin/staff`) with its company, or `npm run user:add -- <email> developer` (first company) |
+| admin | `staff` table — added in `/admin/staff`, or `npm run user:add -- <email> admin` (needed for the very first admin) |
 
 Tip: Gmail ignores `+anything`, so `you+dev@gmail.com` and `you+resident@gmail.com` reach your inbox but are separate logins.
 

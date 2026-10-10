@@ -2,6 +2,7 @@
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { canPickRole } from "@/lib/auth/multiRole";
 import { roleHome, type Role } from "@/lib/auth/roles";
 import { linkAccount } from "@/lib/auth/session";
 import { dataSource } from "@/lib/data/source";
@@ -12,14 +13,6 @@ import { supabaseAdmin, supabaseUser } from "@/lib/supabase/server";
 type ActionResult<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-/** Emails allowed to pick their role at login (MULTI_ROLE_EMAILS, comma-separated) — for demoing all three roles. */
-function canPickRole(email: string) {
-  return (process.env.MULTI_ROLE_EMAILS ?? "")
-    .split(",")
-    .map((entry) => entry.trim().toLowerCase())
-    .includes(email);
-}
 
 /**
  * Registers a multi-role email for the picked role, so linkAccount (which reads staff first, then residents) gives it

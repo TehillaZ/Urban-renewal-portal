@@ -5,7 +5,7 @@ import { cache } from "react";
 import { ACTIVE_PROJECT_COOKIE } from "@/lib/data/activeProject";
 import { toNotificationSettings } from "@/lib/data/companySettings";
 import { dataSource } from "@/lib/data/source";
-import type { ApartmentFuture, BuildingStats, CompanyOption, CompanySettings, DeveloperStats, ProjectEvent, ProjectSummary } from "@/lib/data/types";
+import type { ApartmentFuture, BuildingStats, CompanyOption, CompanySettings, DeveloperStats, ProjectEvent, ProjectSummary, StaffMember, StaffRole } from "@/lib/data/types";
 import {
   mockApartmentFuture,
   mockBuildings,
@@ -23,7 +23,8 @@ import {
   type ResidentRow,
   type TimelineStep,
 } from "@/lib/mock/data";
-import { getAccount, requireAccount } from "@/lib/auth/session";
+import { canPickRole } from "@/lib/auth/multiRole";
+import { authUsersByEmail, getAccount, requireAccount } from "@/lib/auth/session";
 import { supabaseUser } from "@/lib/supabase/server";
 
 function fail(what: string, error: { message: string } | null): never {
@@ -264,6 +265,28 @@ export const getCompanySettings = cache(async (): Promise<CompanySettings | null
     notifications: toNotificationSettings(data.notification_settings),
   };
 });
+
+/** Admin staff screen: every developer/admin email (RLS: admins only), with company and last login. */
+export async function getStaff(): Promise<StaffMember[]> {
+  if (dataSource === "mock") return [];
+
+  const account = await requireAccount();
+  if (account.role !== "admin") return [];
+  const supabase = await supabaseUser();
+  const [{ data, error }, users] = await Promise.all([
+    supabase.from("staff").select("email, role, company_id, companies(name)").order("role").order("email"),
+    authUsersByEmail(),
+  ]);
+  if (error || !data) fail("staff", error);
+  return data.map((row) => ({
+    email: row.email,
+    role: row.role as StaffRole,
+    companyId: row.company_id,
+    companyName: (row.companies as unknown as { name: string } | null)?.name ?? null,
+    lastSignInAt: users.get(row.email)?.lastSignInAt ?? null,
+    demo: canPickRole(row.email),
+  }));
+}
 
 export async function getBuildingStats(projectId: string): Promise<BuildingStats[]> {
   if (dataSource === "mock") return mockBuildings;

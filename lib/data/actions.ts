@@ -4,7 +4,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { countRooms, type ApartmentType } from "@/lib/apartment/types";
-import { requireAccount } from "@/lib/auth/session";
+import { authUsersByEmail, requireAccount } from "@/lib/auth/session";
 import { ACTIVE_PROJECT_COOKIE } from "@/lib/data/activeProject";
 import { BUILDING_STATUSES, MAX_FLOORS, type BuildingStatus } from "@/lib/data/buildingStatus";
 import { toNotificationSettings, type NotificationSettings } from "@/lib/data/companySettings";
@@ -12,7 +12,7 @@ import { DOCUMENT_LIMITS, DOCUMENT_TYPES } from "@/lib/data/documentTypes";
 import { PROJECT_STAGES, SIGNATURE_TARGETS, STARTING_STAGES } from "@/lib/data/projectStages";
 import { getCurrentResident, getProject } from "@/lib/data/queries";
 import { dataSource } from "@/lib/data/source";
-import type { ApartmentFuture } from "@/lib/data/types";
+import type { ApartmentFuture, StaffRole } from "@/lib/data/types";
 import { mockApartmentTypes, type DocumentItem, type ResidentRow } from "@/lib/mock/data";
 import { supabaseAdmin, supabaseUser } from "@/lib/supabase/server";
 
@@ -716,4 +716,102 @@ export async function advanceProjectStage(projectId: string): Promise<ActionResu
 
   refreshAll();
   return { ok: true, stage: next.stage };
+}
+
+// ---------- Admin: staff (developer/admin logins) ----------
+
+type StaffInput = { role: StaffRole; companyId: string | null };
+
+function cleanStaffInput(input: StaffInput): StaffInput | null {
+  if (input.role !== "developer" && input.role !== "admin") return null;
+  // Developers belong to a company; admins see every company.
+  if (input.role === "developer" && !input.companyId) return null;
+  return { role: input.role, companyId: input.role === "admin" ? null : input.companyId };
+}
+
+async function requireAdmin() {
+  const account = await requireAccount();
+  return account.role === "admin" ? account : null;
+}
+
+/** True when this change would leave no admin (the staff screen would lock everyone out). */
+async function isLastAdmin(supabase: Awaited<ReturnType<typeof supabaseUser>>, email: string) {
+  const { data } = await supabase.from("staff").select("email").eq("role", "admin");
+  return Boolean(data?.some((row) => row.email === email) && data.length <= 1);
+}
+
+/**
+ * Applies a staff change to the user's profile right away (proxy.ts and RLS read the role from profiles), instead of
+ * at their next login. null = removed: the profile is deleted, so their very next request is sent to /login.
+ */
+async function syncStaffProfile(email: string, input: StaffInput | null) {
+  const user = (await authUsersByEmail()).get(email);
+  if (!user) return;
+  const supabase = await supabaseUser();
+  if (input) await supabase.from("profiles").upsert({ id: user.id, role: input.role, company_id: input.companyId });
+  else await supabase.from("profiles").delete().eq("id", user.id);
+}
+
+/** Admin adds a developer or admin login. A resident's email can't be staff: login would treat it as staff. */
+export async function addStaff(rawEmail: string, rawInput: StaffInput): Promise<ActionResult> {
+  const email = rawEmail.trim().toLowerCase();
+  const input = cleanStaffInput(rawInput);
+  if (!EMAIL_PATTERN.test(email) || !input) return { ok: false, error: "פרטי איש הצוות אינם תקינים" };
+  if (dataSource === "mock") return { ok: true };
+  if (!(await requireAdmin())) return { ok: false, error: "רק אדמין יכול לנהל הרשאות" };
+
+  const supabase = await supabaseUser();
+  const [{ data: existing }, { data: resident }] = await Promise.all([
+    supabase.from("staff").select("email").eq("email", email).maybeSingle(),
+    supabase.from("residents").select("id").eq("email", email).maybeSingle(),
+  ]);
+  if (existing) return { ok: false, error: "המייל כבר רשום כאיש צוות" };
+  if (resident) return { ok: false, error: "המייל רשום כמייל של דייר — יש להשתמש במייל אחר" };
+
+  const { error } = await supabase.from("staff").insert({ email, role: input.role, company_id: input.companyId });
+  if (error) return { ok: false, error: "הוספת איש הצוות נכשלה" };
+  // A login that was removed earlier and added back gets its access now, not only at the next login.
+  await syncStaffProfile(email, input);
+
+  refreshAll();
+  return { ok: true };
+}
+
+/** Admin changes a staff member's role or company. */
+export async function updateStaff(email: string, rawInput: StaffInput): Promise<ActionResult> {
+  const input = cleanStaffInput(rawInput);
+  if (!input) return { ok: false, error: "פרטי איש הצוות אינם תקינים" };
+  if (dataSource === "mock") return { ok: true };
+  const account = await requireAdmin();
+  if (!account) return { ok: false, error: "רק אדמין יכול לנהל הרשאות" };
+
+  const supabase = await supabaseUser();
+  if (input.role !== "admin") {
+    if (email === account.email.toLowerCase()) return { ok: false, error: "אי אפשר להוריד את ההרשאה של עצמך" };
+    if (await isLastAdmin(supabase, email)) return { ok: false, error: "חייב להישאר לפחות אדמין אחד" };
+  }
+
+  const { data, error } = await supabase.from("staff").update({ role: input.role, company_id: input.companyId }).eq("email", email).select("email");
+  if (error || !data?.length) return { ok: false, error: "עדכון איש הצוות נכשל" };
+  await syncStaffProfile(email, input);
+
+  refreshAll();
+  return { ok: true };
+}
+
+/** Admin removes a staff login. Access ends on the user's next request. */
+export async function removeStaff(email: string): Promise<ActionResult> {
+  if (dataSource === "mock") return { ok: true };
+  const account = await requireAdmin();
+  if (!account) return { ok: false, error: "רק אדמין יכול לנהל הרשאות" };
+  if (email === account.email.toLowerCase()) return { ok: false, error: "אי אפשר להסיר את עצמך" };
+
+  const supabase = await supabaseUser();
+  if (await isLastAdmin(supabase, email)) return { ok: false, error: "חייב להישאר לפחות אדמין אחד" };
+  const { data, error } = await supabase.from("staff").delete().eq("email", email).select("email");
+  if (error || !data?.length) return { ok: false, error: "הסרת איש הצוות נכשלה" };
+  await syncStaffProfile(email, null);
+
+  refreshAll();
+  return { ok: true };
 }
