@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { countRooms, type ApartmentType } from "@/lib/apartment/types";
 import { authUsersByEmail, requireAccount } from "@/lib/auth/session";
-import { ACTIVE_PROJECT_COOKIE } from "@/lib/data/activeProject";
+import { ACTIVE_PROJECT_COOKIE, ADMIN_COMPANY_COOKIE } from "@/lib/data/activeProject";
 import { BUILDING_STATUSES, MAX_FLOORS, type BuildingStatus } from "@/lib/data/buildingStatus";
 import { toNotificationSettings, type NotificationSettings } from "@/lib/data/companySettings";
 import { DOCUMENT_LIMITS, DOCUMENT_TYPES } from "@/lib/data/documentTypes";
@@ -812,6 +812,61 @@ export async function removeStaff(email: string): Promise<ActionResult> {
   if (error || !data?.length) return { ok: false, error: "הסרת איש הצוות נכשלה" };
   await syncStaffProfile(email, null);
 
+  refreshAll();
+  return { ok: true };
+}
+
+// ---------- Admin: companies ----------
+
+/** Admin creates a company (name + contact email). Its logo is set later from the company's settings screen. */
+export async function createCompany(input: { name: string; contactEmail: string }): Promise<ActionResult> {
+  const name = input.name.trim();
+  const contactEmail = input.contactEmail.trim().toLowerCase();
+  if (name.length < 2 || name.length > 80 || (contactEmail && !EMAIL_PATTERN.test(contactEmail))) {
+    return { ok: false, error: "פרטי החברה אינם תקינים" };
+  }
+  if (dataSource === "mock") return { ok: true };
+  if (!(await requireAdmin())) return { ok: false, error: "רק אדמין יכול ליצור חברה" };
+
+  const { error } = await (await supabaseUser()).from("companies").insert({ name, contact_email: contactEmail || null });
+  if (error) return { ok: false, error: "יצירת החברה נכשלה" };
+  refreshAll();
+  return { ok: true };
+}
+
+/**
+ * Admin disables (or enables again) a company instead of deleting it. While disabled, its developers have no role
+ * (app_role() in the database), so they are sent to /login and can't get a login code. Residents keep access.
+ */
+export async function setCompanyActive(companyId: string, active: boolean): Promise<ActionResult> {
+  if (dataSource === "mock") return { ok: true };
+  if (!(await requireAdmin())) return { ok: false, error: "רק אדמין יכול להשבית חברה" };
+
+  const { data, error } = await (await supabaseUser()).from("companies").update({ active }).eq("id", companyId).select("id");
+  if (error || !data?.length) return { ok: false, error: "עדכון החברה נכשל" };
+  refreshAll();
+  return { ok: true };
+}
+
+/** Admin enters a company: the developer screens then show only its projects, starting from its first one. */
+export async function enterCompany(companyId: string): Promise<ActionResult> {
+  if (dataSource === "mock") return { ok: true };
+  if (!(await requireAdmin())) return { ok: false, error: "רק אדמין יכול להיכנס לחברה" };
+  const { data } = await (await supabaseUser()).from("companies").select("id").eq("id", companyId).maybeSingle();
+  if (!data) return { ok: false, error: "החברה לא נמצאה" };
+
+  const store = await cookies();
+  store.set(ADMIN_COMPANY_COOKIE, companyId, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 30 });
+  store.delete(ACTIVE_PROJECT_COOKIE);
+  refreshAll();
+  return { ok: true };
+}
+
+/** Admin leaves the entered company and is back to seeing every company's projects. */
+export async function exitCompany(): Promise<ActionResult> {
+  const store = await cookies();
+  store.delete(ADMIN_COMPANY_COOKIE);
+  store.delete(ACTIVE_PROJECT_COOKIE);
   refreshAll();
   return { ok: true };
 }

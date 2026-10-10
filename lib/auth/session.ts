@@ -16,15 +16,16 @@ export const getAccount = cache(async (): Promise<Account | null> => {
   const userId = data.claims.sub;
   const email = String(data.claims.email ?? "");
 
-  const { data: profile } = await supabase.from("profiles").select("role").eq("id", userId).maybeSingle();
-  if (!profile) return null;
+  // app_role() (not profiles.role): a developer of a disabled company has no role.
+  const { data: role } = await supabase.rpc("app_role");
+  if (!role) return null;
 
   let name = email;
-  if (profile.role === "resident") {
+  if (role === "resident") {
     const { data: resident } = await supabase.from("residents").select("name").eq("user_id", userId).maybeSingle();
     name = resident?.name ?? email;
   }
-  return { userId, email, role: profile.role as Role, name };
+  return { userId, email, role: role as Role, name };
 });
 
 /** Account that must exist: page data is only loaded behind proxy.ts, so a missing one means the session ended. */

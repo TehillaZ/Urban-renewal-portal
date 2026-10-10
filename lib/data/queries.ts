@@ -2,13 +2,14 @@ import "server-only";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
-import { ACTIVE_PROJECT_COOKIE } from "@/lib/data/activeProject";
+import { ACTIVE_PROJECT_COOKIE, ADMIN_COMPANY_COOKIE } from "@/lib/data/activeProject";
 import { toNotificationSettings } from "@/lib/data/companySettings";
 import { dataSource } from "@/lib/data/source";
-import type { ApartmentFuture, BuildingStats, CompanyOption, CompanySettings, DeveloperStats, ProjectEvent, ProjectSummary, StaffMember, StaffRole } from "@/lib/data/types";
+import type { ApartmentFuture, BuildingStats, CompanyOption, CompanySettings, CompanyStats, DeveloperStats, ProjectEvent, ProjectSummary, StaffMember, StaffRole } from "@/lib/data/types";
 import {
   mockApartmentFuture,
   mockBuildings,
+  mockCompanies,
   mockCompany,
   mockCompletedProjects,
   mockDeveloperStats,
@@ -99,12 +100,29 @@ export async function getProject(projectId?: string): Promise<ProjectSummary> {
   return toProjectSummary(data as ProjectRow);
 }
 
-/** Every project the logged-in user may see (RLS: a developer's company projects; an admin's are all), oldest first. */
+/**
+ * The company an admin entered from the admin dashboard (cookie), or null — always null for other roles.
+ * The developer screens then work only on that company.
+ */
+export const getViewedCompany = cache(async (): Promise<CompanyOption | null> => {
+  if (dataSource === "mock") return null;
+  const companyId = (await cookies()).get(ADMIN_COMPANY_COOKIE)?.value;
+  if (!companyId || (await getAccount())?.role !== "admin") return null;
+  const { data } = await (await supabaseUser()).from("companies").select("id, name").eq("id", companyId).maybeSingle();
+  return data;
+});
+
+/**
+ * Every project the logged-in user may see (RLS: a developer's company projects; an admin's are all, or only the
+ * entered company's), oldest first.
+ */
 export const getProjects = cache(async (): Promise<ProjectSummary[]> => {
   if (dataSource === "mock") return [mockProjectSummary()];
 
   const supabase = await supabaseUser();
-  const { data, error } = await supabase.from("projects").select(PROJECT_COLUMNS).order("created_at").order("name");
+  const viewed = await getViewedCompany();
+  const query = supabase.from("projects").select(PROJECT_COLUMNS);
+  const { data, error } = await (viewed ? query.eq("company_id", viewed.id) : query).order("created_at").order("name");
   if (error || !data) fail("projects", error);
   return (data as ProjectRow[]).map(toProjectSummary);
 });
@@ -227,7 +245,7 @@ export async function getCompanies(): Promise<CompanyOption[]> {
 
 /**
  * The company of the logged-in user, for the portal brand and the settings screen: a developer's or resident's own
- * company; for an admin, the company of the active project. Null when logged out or there is none.
+ * company; for an admin, the company they entered, or else the company of the active project. Null when logged out or there is none.
  */
 export const getCompanySettings = cache(async (): Promise<CompanySettings | null> => {
   if (dataSource === "mock") {
@@ -239,8 +257,9 @@ export const getCompanySettings = cache(async (): Promise<CompanySettings | null
   const supabase = await supabaseUser();
   let companyId: string | null = null;
   if (account.role === "admin") {
-    const active = await findActiveProject();
-    if (active) {
+    const [viewed, active] = await Promise.all([getViewedCompany(), findActiveProject()]);
+    if (viewed) companyId = viewed.id;
+    else if (active) {
       const { data } = await supabase.from("projects").select("company_id").eq("id", active.id).maybeSingle();
       companyId = data?.company_id ?? null;
     }
@@ -265,6 +284,35 @@ export const getCompanySettings = cache(async (): Promise<CompanySettings | null
     notifications: toNotificationSettings(data.notification_settings),
   };
 });
+
+/** Admin dashboard: every company with its counts (archived residents left out). */
+export async function getCompanyStats(): Promise<CompanyStats[]> {
+  if (dataSource === "mock") {
+    return mockCompanies.map((company, index) => ({
+      id: `mock-company-${index + 1}`,
+      name: company.name,
+      contactEmail: "",
+      active: true,
+      projects: company.projects,
+      residents: company.residents,
+      signed: Math.round((company.residents * company.signatureRate) / 100),
+      staff: 1,
+    }));
+  }
+
+  const { data, error } = await (await supabaseUser()).rpc("admin_company_stats");
+  if (error || !data) fail("company stats", error);
+  return (data as { id: string; name: string; contact_email: string | null; active: boolean; projects: number; residents: number; signed: number; staff: number }[]).map((row) => ({
+    id: row.id,
+    name: row.name,
+    contactEmail: row.contact_email ?? "",
+    active: row.active,
+    projects: Number(row.projects),
+    residents: Number(row.residents),
+    signed: Number(row.signed),
+    staff: Number(row.staff),
+  }));
+}
 
 /** Admin staff screen: every developer/admin email (RLS: admins only), with company and last login. */
 export async function getStaff(): Promise<StaffMember[]> {

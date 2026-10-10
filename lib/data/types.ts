@@ -62,3 +62,15 @@ export type StaffMember = {
   /** A MULTI_ROLE_EMAILS demo email: its row is rewritten by the role picked at each login. */
   demo: boolean;
 };
+
+/** A company with its real counts, for the admin dashboard (admin_company_stats()). */
+export type CompanyStats = {
+  id: string;
+  name: string;
+  contactEmail: string;
+  active: boolean;
+  projects: number;
+  residents: number;
+  signed: number;
+  staff: number;
+};

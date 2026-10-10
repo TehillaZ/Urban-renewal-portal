@@ -35,8 +35,9 @@ export async function proxy(request: NextRequest) {
     return isPublicPath(pathname) ? response : redirectTo("/login");
   }
 
-  const { data: profile } = await supabase.from("profiles").select("role").eq("id", userId).maybeSingle();
-  const role = profile?.role as Role | undefined;
+  // app_role() is null for a developer whose company was disabled (and for users with no profile).
+  const { data: appRole } = await supabase.rpc("app_role");
+  const role = (appRole ?? undefined) as Role | undefined;
 
   if (pathname === "/login") {
     return role ? redirectTo(roleHome[role]) : response;

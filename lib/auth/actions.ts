@@ -51,14 +51,19 @@ async function assignPickedRole(email: string, role: Role): Promise<boolean> {
   return !error;
 }
 
-async function isRegisteredEmail(email: string) {
-  if (canPickRole(email)) return true;
+/** "yes", "no", or "disabled" for a developer whose company the admin disabled (staff is checked first, like linkAccount). */
+async function registrationStatus(email: string): Promise<"yes" | "no" | "disabled"> {
+  if (canPickRole(email)) return "yes";
   const admin = supabaseAdmin();
   const [staff, resident] = await Promise.all([
-    admin.from("staff").select("email").eq("email", email).maybeSingle(),
+    admin.from("staff").select("role, companies(active)").eq("email", email).maybeSingle(),
     admin.from("residents").select("id").eq("email", email).is("archived_at", null).maybeSingle(),
   ]);
-  return Boolean(staff.data || resident.data);
+  if (staff.data) {
+    const company = staff.data.companies as unknown as { active: boolean } | null;
+    return staff.data.role === "developer" && !company?.active ? "disabled" : "yes";
+  }
+  return resident.data ? "yes" : "no";
 }
 
 // Login-email limits. The daily cap keeps us under Resend's free plan (100/day, 3,000/month) with room to spare.
@@ -107,9 +112,9 @@ type LoginCodeResult = ActionResult<{ devCode?: string; canPickRole?: boolean }>
 export async function requestLoginCode(rawEmail: string): Promise<LoginCodeResult> {
   const email = rawEmail.trim().toLowerCase();
   if (!EMAIL_PATTERN.test(email)) return { ok: false, error: "כתובת מייל לא תקינה" };
-  if (!(await isRegisteredEmail(email))) {
-    return { ok: false, error: "המייל לא רשום במערכת. פנו לחברה היזמית כדי שיוסיפו אתכם." };
-  }
+  const registration = await registrationStatus(email);
+  if (registration === "no") return { ok: false, error: "המייל לא רשום במערכת. פנו לחברה היזמית כדי שיוסיפו אתכם." };
+  if (registration === "disabled") return { ok: false, error: "החשבון של החברה שלכם מושבת. פנו למנהל המערכת." };
   const limitError = await claimLoginEmailSend(email);
   if (limitError) return { ok: false, error: limitError };
 

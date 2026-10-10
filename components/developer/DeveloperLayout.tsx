@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ProjectPicker } from "@/components/developer/ActiveProject";
+import { ProjectPicker, ViewedCompanyBanner } from "@/components/developer/ActiveProject";
 import { CompanyBrandMark } from "@/components/ui/BrandMark";
 import { SidebarLayout } from "@/components/ui/SidebarLayout";
 
@@ -24,7 +24,12 @@ export function DeveloperLayout({ children, title, action }: DeveloperLayoutProp
       brandHref="/developer"
       navLabel="ניווט יזם"
       navItems={navItems}
-      sidebarTop={<ProjectPicker />}
+      sidebarTop={
+        <>
+          <ViewedCompanyBanner />
+          <ProjectPicker />
+        </>
+      }
       title={title}
       action={action}
     >

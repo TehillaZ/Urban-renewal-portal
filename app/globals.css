@@ -354,6 +354,21 @@ button {
   display: none;
 }
 
+.viewed-company {
+  display: grid;
+  gap: 6px;
+  margin-top: 24px;
+  padding: 12px;
+  border: 1px solid var(--accent-gold);
+  border-radius: 12px;
+  font-size: 0.85rem;
+}
+
+.viewed-company .button {
+  min-height: 36px;
+  padding: 6px 12px;
+}
+
 .project-picker {
   margin-top: 24px;
   font-size: 0.85rem;
