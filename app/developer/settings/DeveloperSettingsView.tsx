@@ -11,7 +11,7 @@ import { updateCompanySettings, updateNotificationSettings } from "@/lib/data/ac
 import { NOTIFICATION_OPTIONS, type NotificationSettings } from "@/lib/data/companySettings";
 import type { CompanySettings } from "@/lib/data/types";
 import { BUCKETS, formatBytes } from "@/lib/storage/buckets";
-import { uploadCompanyLogo } from "@/lib/storage/upload";
+import { uploadCompanyImage } from "@/lib/storage/upload";
 
 // Company settings: name, contact email and logo (shown in the portals), and which emails the company sends.
 export function DeveloperSettingsView({ company }: { company: CompanySettings | null }) {
@@ -55,7 +55,7 @@ export function DeveloperSettingsView({ company }: { company: CompanySettings | 
     let logoPath: string | undefined;
     if (logoFile) {
       setStatus("מעלה לוגו...");
-      const upload = await uploadCompanyLogo(companyId, logoFile);
+      const upload = await uploadCompanyImage(companyId, logoFile);
       if (!upload.ok) return fail(upload.error);
       logoPath = upload.path;
     }

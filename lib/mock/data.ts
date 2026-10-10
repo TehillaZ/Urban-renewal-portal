@@ -259,6 +259,8 @@ export type CompletedProject = {
    * MOCK: placeholder layouts for UI development; replace with the developer's real typical plans.
    */
   representativeApartment?: ApartmentModel;
+  /** The standard apartment type the representative apartment was copied from (developer's edit form). */
+  representativeTypeId?: string | null;
 };
 
 export const mockCompletedProjects: CompletedProject[] = [

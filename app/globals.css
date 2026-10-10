@@ -2635,3 +2635,37 @@ th {
   line-height: 1.6;
   white-space: pre-line;
 }
+
+/* Developer: completed-projects showcase — before/after thumbnails. */
+.showcase-thumbs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+}
+
+.showcase-thumb {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 4 / 3;
+  border-radius: 10px;
+  background: var(--bg-elevated);
+}
+
+.showcase-thumbs .showcase-thumb {
+  border-radius: 0;
+}
+
+.showcase-thumb img {
+  object-fit: cover;
+}
+
+.showcase-thumb span {
+  position: absolute;
+  inset-block-start: 8px;
+  inset-inline-start: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(10, 10, 15, 0.75);
+  color: var(--text-primary);
+  font-size: 0.75rem;
+}

@@ -8,6 +8,7 @@ const navItems = [
   { href: "/developer/projects", label: "פרויקטים" },
   { href: "/developer/residents", label: "דיירים" },
   { href: "/developer/documents", label: "מסמכים" },
+  { href: "/developer/showcase", label: "פרויקטים שהסתיימו" },
   { href: "/developer/settings", label: "הגדרות", separated: true },
 ];
 

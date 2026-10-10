@@ -1,7 +1,7 @@
 "use client";
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { requestLogoUpload, requestUpload } from "@/lib/storage/actions";
+import { requestCompanyImageUpload, requestUpload } from "@/lib/storage/actions";
 import type { Bucket } from "@/lib/storage/buckets";
 
 let client: SupabaseClient | null = null;
@@ -24,9 +24,9 @@ export async function uploadProjectFile(projectId: string, bucket: Bucket, file:
   return send(bucket, file, type, await requestUpload(projectId, bucket, { name: file.name, size: file.size, type }));
 }
 
-/** Uploads the company logo (images bucket). Returns the stored path to save with the company settings. */
-export async function uploadCompanyLogo(companyId: string, file: File): Promise<UploadResult> {
-  return send("images", file, file.type, await requestLogoUpload(companyId, { name: file.name, size: file.size, type: file.type }));
+/** Uploads a company image — the logo or a completed project's photo (images bucket). Returns the stored path. */
+export async function uploadCompanyImage(companyId: string, file: File): Promise<UploadResult> {
+  return send("images", file, file.type, await requestCompanyImageUpload(companyId, { name: file.name, size: file.size, type: file.type }));
 }
 
 async function send(bucket: Bucket, file: File, type: string, ticket: Ticket): Promise<UploadResult> {

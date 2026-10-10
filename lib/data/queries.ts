@@ -8,6 +8,7 @@ import { dataSource } from "@/lib/data/source";
 import type { AdminAnalytics, ApartmentFuture, BuildingStats, CompanyOption, CompanySettings, CompanyStats, DeveloperStats, ProjectEvent, ProjectSummary, ProjectUpdate, SigningProgressPoint, StaffMember, StaffRole } from "@/lib/data/types";
 import {
   mockApartmentFuture,
+  mockApartmentTypes,
   mockBuildings,
   mockCompanies,
   mockCompany,
@@ -24,6 +25,7 @@ import {
   type ResidentRow,
   type TimelineStep,
 } from "@/lib/mock/data";
+import type { ApartmentType } from "@/lib/apartment/types";
 import { canPickRole } from "@/lib/auth/multiRole";
 import { authUsersByEmail, getAccount, requireAccount } from "@/lib/auth/session";
 import { supabaseUser } from "@/lib/supabase/server";
@@ -207,6 +209,7 @@ type CompletedProjectRow = {
   before_image_url: string;
   after_image_url: string;
   representative_apartment: ApartmentModel | null;
+  representative_type_id: string | null;
 };
 
 function toCompletedProject(row: CompletedProjectRow): CompletedProject {
@@ -219,19 +222,34 @@ function toCompletedProject(row: CompletedProjectRow): CompletedProject {
     beforeImageUrl: row.before_image_url,
     afterImageUrl: row.after_image_url,
     representativeApartment: row.representative_apartment ?? undefined,
+    representativeTypeId: row.representative_type_id,
   };
 }
 
-export async function getCompletedProjects(): Promise<CompletedProject[]> {
+/**
+ * Completed projects ("before/after" showcase). RLS: a resident or developer sees their own company's; an admin sees
+ * all, so the developer screen passes the company it manages.
+ */
+export async function getCompletedProjects(companyId?: string): Promise<CompletedProject[]> {
   if (dataSource === "mock") return mockCompletedProjects;
 
   const supabase = await supabaseUser();
-  const { data, error } = await supabase.from("completed_projects").select("*").order("sort_order");
+  const query = supabase.from("completed_projects").select("*");
+  const { data, error } = await (companyId ? query.eq("company_id", companyId) : query).order("sort_order").order("name");
   if (error || !data) fail("completed projects", error);
   return (data as CompletedProjectRow[]).map(toCompletedProject);
 }
 
 // ---------- Developer side ----------
+
+/** The standard apartment types (shared library), for picking a layout. */
+export async function getApartmentTypes(): Promise<ApartmentType[]> {
+  if (dataSource === "mock") return mockApartmentTypes;
+
+  const { data, error } = await (await supabaseUser()).from("apartment_types").select("id, name, rooms, openings").order("sort_order");
+  if (error || !data) fail("apartment types", error);
+  return data as ApartmentType[];
+}
 
 /** Companies the user can see (RLS: an admin sees all) — the company picker when an admin creates a project. */
 export async function getCompanies(): Promise<CompanyOption[]> {

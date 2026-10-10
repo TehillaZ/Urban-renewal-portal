@@ -17,7 +17,7 @@ import { APP_TIME_ZONE } from "@/lib/dates";
 import { companyDeveloperEmails, projectEmailContext, sendProjectEmails, type OutgoingEmail } from "@/lib/email/notify";
 import { announcementEmail, inviteEmail, newSignatureAlertEmail, projectUpdateEmail, signatureConfirmationEmail, signatureRequestEmail } from "@/lib/email/templates";
 import type { AnnouncementAudience, ApartmentFuture, StaffRole } from "@/lib/data/types";
-import { mockApartmentTypes, type DocumentItem, type ResidentRow } from "@/lib/mock/data";
+import { mockApartmentTypes, type ApartmentModel, type CompletedProject, type DocumentItem, type ResidentRow } from "@/lib/mock/data";
 import { supabaseAdmin, supabaseUser } from "@/lib/supabase/server";
 
 type ActionResult<T = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -1076,6 +1076,113 @@ export async function exitCompany(): Promise<ActionResult> {
   const store = await cookies();
   store.delete(ADMIN_COMPANY_COOKIE);
   store.delete(ACTIVE_PROJECT_COOKIE);
+  refreshAll();
+  return { ok: true };
+}
+
+// ---------- Completed projects ("before/after" showcase) ----------
+
+export type ShowcaseInput = {
+  name: string;
+  category: CompletedProject["category"];
+  duration: string;
+  units: number;
+  /** Storage paths of images the browser just uploaded (lib/storage/upload.ts); omitted = keep the current image. */
+  beforePath?: string;
+  afterPath?: string;
+  /** Standard apartment type shown as the project's representative apartment; null = none. */
+  typeId: string | null;
+};
+
+const SHOWCASE_CATEGORIES: CompletedProject["category"][] = ["מגורים", "מסחרי"];
+const PUBLIC_IMAGES = "/storage/v1/object/public/images/";
+
+/** The Storage path of an image URL the company uploaded, or null for anything else (e.g. the seed's /mock files). */
+function companyImagePath(url: string | null | undefined, companyId: string) {
+  const path = url?.split(PUBLIC_IMAGES)[1];
+  return path && decodeURIComponent(path).startsWith(`${companyId}/company/`) ? decodeURIComponent(path) : null;
+}
+
+/** Developer adds (id = null) or edits a completed project of their company. New ones need both images. */
+export async function saveCompletedProject(companyId: string, id: string | null, input: ShowcaseInput): Promise<ActionResult> {
+  const name = input.name.trim();
+  const duration = input.duration.trim();
+  const valid =
+    name.length >= 2 &&
+    name.length <= 80 &&
+    duration.length >= 1 &&
+    duration.length <= 40 &&
+    SHOWCASE_CATEGORIES.includes(input.category) &&
+    Number.isInteger(input.units) &&
+    input.units >= 1 &&
+    input.units <= 10000;
+  if (!valid) return { ok: false, error: "פרטי הפרויקט אינם תקינים" };
+  if (!id && (!input.beforePath || !input.afterPath)) return { ok: false, error: "יש להעלות תמונת לפני ותמונת אחרי" };
+  if ([input.beforePath, input.afterPath].some((path) => path && !path.startsWith(`${companyId}/company/`))) {
+    return { ok: false, error: "התמונה לא שייכת לחברה" };
+  }
+  if (dataSource === "mock") return { ok: true };
+
+  const supabase = await supabaseUser();
+  const images = supabase.storage.from("images");
+  let representative: { apartment: ApartmentModel; typeId: string } | null = null;
+  if (input.typeId) {
+    const { data: type } = await supabase.from("apartment_types").select("id, rooms, openings").eq("id", input.typeId).maybeSingle();
+    if (!type) return { ok: false, error: "סוג הדירה לא נמצא" };
+    // The layout is copied, like a resident's apartment: later changes to the type library don't alter it.
+    representative = { typeId: type.id, apartment: { rooms: type.rooms, openings: type.openings, model3dUrl: null, renderFallbackUrl: DEFAULT_RENDER } };
+  }
+
+  const fields = {
+    name,
+    category: input.category,
+    duration,
+    units: input.units,
+    representative_apartment: representative?.apartment ?? null,
+    representative_type_id: representative?.typeId ?? null,
+    ...(input.beforePath ? { before_image_url: images.getPublicUrl(input.beforePath).data.publicUrl } : {}),
+    ...(input.afterPath ? { after_image_url: images.getPublicUrl(input.afterPath).data.publicUrl } : {}),
+  };
+
+  if (!id) {
+    const { count } = await supabase.from("completed_projects").select("id", { count: "exact", head: true }).eq("company_id", companyId);
+    // Text id = the URL slug (/completed-projects/<id>).
+    const { error } = await supabase.from("completed_projects").insert({ id: `cp-${randomUUID().slice(0, 8)}`, company_id: companyId, sort_order: count ?? 0, ...fields });
+    if (error) return { ok: false, error: "שמירת הפרויקט נכשלה" };
+  } else {
+    const { data: current } = await supabase.from("completed_projects").select("before_image_url, after_image_url").eq("id", id).maybeSingle();
+    const { data, error } = await supabase.from("completed_projects").update(fields).eq("id", id).eq("company_id", companyId).select("id");
+    // No row back = RLS hid it (not this user's company).
+    if (error || !data?.length) return { ok: false, error: "שמירת הפרויקט נכשלה" };
+    // Replaced images that were uploaded to Storage are no longer used anywhere.
+    const replaced = [input.beforePath && current?.before_image_url, input.afterPath && current?.after_image_url]
+      .map((url) => (url ? companyImagePath(url, companyId) : null))
+      .filter((path): path is string => Boolean(path));
+    if (replaced.length) await images.remove(replaced);
+  }
+
+  refreshAll();
+  return { ok: true };
+}
+
+/** Developer deletes a completed project, and the images uploaded for it. */
+export async function deleteCompletedProject(companyId: string, id: string): Promise<ActionResult> {
+  if (dataSource === "mock") return { ok: true };
+
+  const supabase = await supabaseUser();
+  const { data, error } = await supabase
+    .from("completed_projects")
+    .delete()
+    .eq("id", id)
+    .eq("company_id", companyId)
+    .select("before_image_url, after_image_url");
+  if (error || !data?.length) return { ok: false, error: "מחיקת הפרויקט נכשלה" };
+
+  const paths = [data[0].before_image_url, data[0].after_image_url]
+    .map((url) => companyImagePath(url, companyId))
+    .filter((path): path is string => Boolean(path));
+  if (paths.length) await supabase.storage.from("images").remove(paths);
+
   refreshAll();
   return { ok: true };
 }

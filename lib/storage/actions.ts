@@ -34,15 +34,15 @@ export async function requestUpload(
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Same as requestUpload, for the company logo: images/<company>/company/<uuid>-<name>. */
-export async function requestLogoUpload(
+/** Same as requestUpload, for company images (logo, completed-projects photos): images/<company>/company/<uuid>-<name>. */
+export async function requestCompanyImageUpload(
   companyId: string,
   file: { name: string; size: number; type: string },
 ): Promise<ActionResult<{ path: string; token: string }>> {
   const invalid = checkFile("images", file);
   if (invalid) return invalid;
   if (!UUID_PATTERN.test(companyId)) return { ok: false, error: "החברה לא נמצאה" };
-  return signUpload("images", `${companyId}/company`, file.name, "אין הרשאה להעלות לוגו לחברה הזו");
+  return signUpload("images", `${companyId}/company`, file.name, "אין הרשאה להעלות תמונות לחברה הזו");
 }
 
 function checkFile(bucket: Bucket, file: { size: number; type: string }): { ok: false; error: string } | null {
