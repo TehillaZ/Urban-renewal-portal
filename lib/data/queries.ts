@@ -3,11 +3,13 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { ACTIVE_PROJECT_COOKIE } from "@/lib/data/activeProject";
+import { toNotificationSettings } from "@/lib/data/companySettings";
 import { dataSource } from "@/lib/data/source";
-import type { ApartmentFuture, BuildingStats, CompanyOption, DeveloperStats, ProjectEvent, ProjectSummary } from "@/lib/data/types";
+import type { ApartmentFuture, BuildingStats, CompanyOption, CompanySettings, DeveloperStats, ProjectEvent, ProjectSummary } from "@/lib/data/types";
 import {
   mockApartmentFuture,
   mockBuildings,
+  mockCompany,
   mockCompletedProjects,
   mockDeveloperStats,
   mockDocuments,
@@ -21,7 +23,7 @@ import {
   type ResidentRow,
   type TimelineStep,
 } from "@/lib/mock/data";
-import { requireAccount } from "@/lib/auth/session";
+import { getAccount, requireAccount } from "@/lib/auth/session";
 import { supabaseUser } from "@/lib/supabase/server";
 
 function fail(what: string, error: { message: string } | null): never {
@@ -221,6 +223,47 @@ export async function getCompanies(): Promise<CompanyOption[]> {
   if (error || !data) fail("companies", error);
   return data;
 }
+
+/**
+ * The company of the logged-in user, for the portal brand and the settings screen: a developer's or resident's own
+ * company; for an admin, the company of the active project. Null when logged out or there is none.
+ */
+export const getCompanySettings = cache(async (): Promise<CompanySettings | null> => {
+  if (dataSource === "mock") {
+    return { ...mockCompany, contactEmail: "info@dekel.example", notifications: toNotificationSettings(null) };
+  }
+
+  const account = await getAccount();
+  if (!account) return null;
+  const supabase = await supabaseUser();
+  let companyId: string | null = null;
+  if (account.role === "admin") {
+    const active = await findActiveProject();
+    if (active) {
+      const { data } = await supabase.from("projects").select("company_id").eq("id", active.id).maybeSingle();
+      companyId = data?.company_id ?? null;
+    }
+  } else {
+    const { data } = await supabase.from("profiles").select("company_id").eq("id", account.userId).maybeSingle();
+    companyId = data?.company_id ?? null;
+  }
+  if (!companyId) return null;
+
+  const { data, error } = await supabase
+    .from("companies")
+    .select("id, name, logo_url, contact_email, notification_settings")
+    .eq("id", companyId)
+    .maybeSingle();
+  if (error) fail("company", error);
+  if (!data) return null;
+  return {
+    id: data.id,
+    name: data.name,
+    logoUrl: data.logo_url,
+    contactEmail: data.contact_email ?? "",
+    notifications: toNotificationSettings(data.notification_settings),
+  };
+});
 
 export async function getBuildingStats(projectId: string): Promise<BuildingStats[]> {
   if (dataSource === "mock") return mockBuildings;

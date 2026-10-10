@@ -7,10 +7,11 @@ import { BeforeAfterSlider } from "@/components/resident/BeforeAfterSlider";
 import { ProjectCard } from "@/components/resident/ProjectCard";
 import { ResidentLayout } from "@/components/resident/ResidentLayout";
 import { useApartmentTour } from "@/components/resident/useApartmentTour";
+import { APP_NAME, useCompanyBrand } from "@/components/ui/BrandMark";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { apartmentTotals } from "@/lib/apartment/plan";
-import { mockCompany, type CompletedProject } from "@/lib/mock/data";
+import type { CompletedProject } from "@/lib/mock/data";
 
 type ProjectDetailsProps = {
   project: CompletedProject;
@@ -22,6 +23,7 @@ const REPRESENTATIVE_ANCHOR = "representative-apartment";
 // Project → building → representative apartment. Copy only states what the project data contains.
 export function ProjectDetails({ project, otherProjects }: ProjectDetailsProps) {
   const { isTourOpen, openTour, closeTour } = useApartmentTour();
+  const companyName = useCompanyBrand()?.name ?? APP_NAME;
   const apartment = project.representativeApartment;
   const totals = apartment ? apartmentTotals(apartment.rooms) : null;
   const apartmentSummary = totals
@@ -60,7 +62,7 @@ export function ProjectDetails({ project, otherProjects }: ProjectDetailsProps) 
             <span className="badge success">✓ פרויקט שהושלם</span>
             <h1 className="section-title">{project.name}</h1>
             <p className="project-lede">
-              פרויקט {project.category} של {mockCompany.name}: {project.units} יחידות, שהושלם לאחר {project.duration} של ביצוע.
+              פרויקט {project.category} של {companyName}: {project.units} יחידות, שהושלם לאחר {project.duration} של ביצוע.
             </p>
             {apartment ? (
               <a className="button primary" href={`#${REPRESENTATIVE_ANCHOR}`}>

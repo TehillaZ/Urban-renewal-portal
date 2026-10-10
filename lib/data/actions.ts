@@ -7,6 +7,7 @@ import { countRooms, type ApartmentType } from "@/lib/apartment/types";
 import { requireAccount } from "@/lib/auth/session";
 import { ACTIVE_PROJECT_COOKIE } from "@/lib/data/activeProject";
 import { BUILDING_STATUSES, MAX_FLOORS, type BuildingStatus } from "@/lib/data/buildingStatus";
+import { toNotificationSettings, type NotificationSettings } from "@/lib/data/companySettings";
 import { DOCUMENT_LIMITS, DOCUMENT_TYPES } from "@/lib/data/documentTypes";
 import { PROJECT_STAGES, SIGNATURE_TARGETS, STARTING_STAGES } from "@/lib/data/projectStages";
 import { getCurrentResident, getProject } from "@/lib/data/queries";
@@ -169,6 +170,62 @@ export async function updateProject(
     .select("id");
   // No row back = RLS hid it (not this user's project).
   if (error || !data?.length) return { ok: false, error: "שמירת ההגדרות נכשלה" };
+
+  refreshAll();
+  return { ok: true };
+}
+
+export type CompanyInput = {
+  name: string;
+  contactEmail: string;
+  /** Storage path of a logo the browser just uploaded (lib/storage/upload.ts); omitted = keep the current logo. */
+  logoPath?: string;
+};
+
+/** Settings screen: the company's name, contact email and logo. RLS lets a developer edit only their own company. */
+export async function updateCompanySettings(companyId: string, input: CompanyInput): Promise<ActionResult> {
+  const name = input.name.trim();
+  const contactEmail = input.contactEmail.trim().toLowerCase();
+  if (name.length < 2 || name.length > 80 || (contactEmail && !EMAIL_PATTERN.test(contactEmail))) {
+    return { ok: false, error: "פרטי החברה אינם תקינים" };
+  }
+  if (input.logoPath && !input.logoPath.startsWith(`${companyId}/company/`)) return { ok: false, error: "הלוגו לא שייך לחברה" };
+  if (dataSource === "mock") return { ok: true };
+
+  const supabase = await supabaseUser();
+  const images = supabase.storage.from("images");
+  const { data: current } = await supabase.from("companies").select("logo_url").eq("id", companyId).maybeSingle();
+  const { data, error } = await supabase
+    .from("companies")
+    .update({
+      name,
+      contact_email: contactEmail || null,
+      ...(input.logoPath ? { logo_url: images.getPublicUrl(input.logoPath).data.publicUrl } : {}),
+    })
+    .eq("id", companyId)
+    .select("id");
+  // No row back = RLS hid it (not this user's company).
+  if (error || !data?.length) return { ok: false, error: "שמירת פרטי החברה נכשלה" };
+
+  // A replaced logo that was uploaded to Storage is no longer used anywhere.
+  const oldPath = current?.logo_url?.split("/storage/v1/object/public/images/")[1];
+  if (input.logoPath && oldPath?.startsWith(`${companyId}/company/`)) await images.remove([decodeURIComponent(oldPath)]);
+
+  refreshAll();
+  return { ok: true };
+}
+
+/** Settings screen: which emails the company sends (used by the emails in step 12). */
+export async function updateNotificationSettings(companyId: string, settings: NotificationSettings): Promise<ActionResult> {
+  if (dataSource === "mock") return { ok: true };
+
+  const supabase = await supabaseUser();
+  const { data, error } = await supabase
+    .from("companies")
+    .update({ notification_settings: toNotificationSettings(settings) })
+    .eq("id", companyId)
+    .select("id");
+  if (error || !data?.length) return { ok: false, error: "שמירת ההתראות נכשלה" };
 
   refreshAll();
   return { ok: true };

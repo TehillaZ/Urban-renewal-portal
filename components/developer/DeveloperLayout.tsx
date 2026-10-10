@@ -1,8 +1,7 @@
 import type { ReactNode } from "react";
 import { ProjectPicker } from "@/components/developer/ActiveProject";
-import { BrandMark } from "@/components/ui/BrandMark";
+import { CompanyBrandMark } from "@/components/ui/BrandMark";
 import { SidebarLayout } from "@/components/ui/SidebarLayout";
-import { mockCompany } from "@/lib/mock/data";
 
 const navItems = [
   { href: "/developer", label: "דשבורד" },
@@ -21,7 +20,7 @@ type DeveloperLayoutProps = {
 export function DeveloperLayout({ children, title, action }: DeveloperLayoutProps) {
   return (
     <SidebarLayout
-      brand={<BrandMark name={mockCompany.name} logoUrl={mockCompany.logoUrl} />}
+      brand={<CompanyBrandMark />}
       brandHref="/developer"
       navLabel="ניווט יזם"
       navItems={navItems}

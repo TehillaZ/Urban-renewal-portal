@@ -3,12 +3,11 @@
 import type { FormEvent } from "react";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { BrandMark } from "@/components/ui/BrandMark";
+import { APP_NAME, BrandMark } from "@/components/ui/BrandMark";
 import { Card } from "@/components/ui/Card";
 import { OtpInput } from "@/components/ui/OtpInput";
 import { requestLoginCode, verifyLoginCode } from "@/lib/auth/actions";
 import type { Role } from "@/lib/auth/roles";
-import { mockCompany } from "@/lib/mock/data";
 
 // Must match Supabase → Authentication → Sign In / Providers → Email → "Email OTP Length".
 const CODE_LENGTH = 6;
@@ -63,7 +62,7 @@ export function EmailLogin({ initialError = "" }: { initialError?: string }) {
       <Card>
         <form className="login-card" onSubmit={step === "email" ? handleSendCode : handleLogin} noValidate>
           <div style={{ display: "grid", justifyItems: "center", gap: 10, textAlign: "center" }}>
-            <BrandMark name={mockCompany.name} logoUrl={mockCompany.logoUrl} />
+            <span className="brand"><BrandMark name={APP_NAME} /></span>
             <h1 className="section-title" style={{ marginTop: 10 }}>
               ברוכים הבאים לפורטל פינוי-בינוי
             </h1>

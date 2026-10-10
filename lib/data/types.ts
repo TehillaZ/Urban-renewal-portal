@@ -1,4 +1,5 @@
 import type { BuildingStatus } from "@/lib/data/buildingStatus";
+import type { NotificationSettings } from "@/lib/data/companySettings";
 import type { ApartmentModel, TimelineStep } from "@/lib/mock/data";
 
 // Shapes shared by the mock data and the Supabase queries — the UI only depends on these.
@@ -40,5 +41,10 @@ export type DeveloperStats = {
 };
 
 export type CompanyOption = { id: string; name: string };
+
+/** What the portals show of the company: its name and logo (null = show the name as text). */
+export type CompanyBrand = { name: string; logoUrl: string | null };
+
+export type CompanySettings = CompanyBrand & { id: string; contactEmail: string; notifications: NotificationSettings };
 
 export type ProjectEvent = { id: string; type: string; description: string; createdAt: string };

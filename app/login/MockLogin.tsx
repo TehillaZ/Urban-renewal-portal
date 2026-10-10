@@ -4,10 +4,9 @@ import type { FormEvent } from "react";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
-import { BrandMark } from "@/components/ui/BrandMark";
+import { APP_NAME, BrandMark } from "@/components/ui/BrandMark";
 import { Card } from "@/components/ui/Card";
 import { OtpInput } from "@/components/ui/OtpInput";
-import { mockCompany } from "@/lib/mock/data";
 import { roleHome, type Role } from "@/lib/auth/roles";
 import { useMockSession } from "@/lib/mock/session";
 
@@ -59,7 +58,7 @@ export function MockLogin() {
       <Card>
         <form className="login-card" onSubmit={step === "phone" ? handleSendCode : handleLogin} noValidate>
           <div style={{ display: "grid", justifyItems: "center", gap: 10, textAlign: "center" }}>
-            <BrandMark name={mockCompany.name} logoUrl={mockCompany.logoUrl} />
+            <span className="brand"><BrandMark name={APP_NAME} /></span>
             <h1 className="section-title" style={{ marginTop: 10 }}>
               ברוכים הבאים לפורטל פינוי-בינוי
             </h1>

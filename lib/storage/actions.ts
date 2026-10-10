@@ -23,18 +23,40 @@ export async function requestUpload(
   bucket: Bucket,
   file: { name: string; size: number; type: string },
 ): Promise<ActionResult<{ path: string; token: string }>> {
+  const invalid = checkFile(bucket, file);
+  if (invalid) return invalid;
+
+  const supabase = await supabaseUser();
+  const { data: project } = await supabase.from("projects").select("company_id").eq("id", projectId).maybeSingle();
+  if (!project) return { ok: false, error: "הפרויקט לא נמצא" };
+  return signUpload(bucket, `${project.company_id}/${projectId}`, file.name, "אין הרשאה להעלות קבצים לפרויקט הזה");
+}
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Same as requestUpload, for the company logo: images/<company>/company/<uuid>-<name>. */
+export async function requestLogoUpload(
+  companyId: string,
+  file: { name: string; size: number; type: string },
+): Promise<ActionResult<{ path: string; token: string }>> {
+  const invalid = checkFile("images", file);
+  if (invalid) return invalid;
+  if (!UUID_PATTERN.test(companyId)) return { ok: false, error: "החברה לא נמצאה" };
+  return signUpload("images", `${companyId}/company`, file.name, "אין הרשאה להעלות לוגו לחברה הזו");
+}
+
+function checkFile(bucket: Bucket, file: { size: number; type: string }): { ok: false; error: string } | null {
   const limits = BUCKETS[bucket];
   if (!limits) return { ok: false, error: "סוג קובץ לא נתמך" };
   if (!(limits.types as readonly string[]).includes(file.type)) return { ok: false, error: "סוג הקובץ אינו מתאים" };
   if (file.size <= 0 || file.size > limits.maxBytes) return { ok: false, error: `הקובץ גדול מדי (עד ${formatBytes(limits.maxBytes)})` };
   if (dataSource === "mock") return { ok: false, error: "העלאת קבצים זמינה רק במצב Supabase" };
+  return null;
+}
 
+async function signUpload(bucket: Bucket, folder: string, fileName: string, deniedError: string): Promise<ActionResult<{ path: string; token: string }>> {
   const supabase = await supabaseUser();
-  const { data: project } = await supabase.from("projects").select("company_id").eq("id", projectId).maybeSingle();
-  if (!project) return { ok: false, error: "הפרויקט לא נמצא" };
-
-  const path = `${project.company_id}/${projectId}/${randomUUID()}-${safeFileName(file.name)}`;
-  const { data, error } = await supabase.storage.from(bucket).createSignedUploadUrl(path);
-  if (error || !data) return { ok: false, error: "אין הרשאה להעלות קבצים לפרויקט הזה" };
+  const { data, error } = await supabase.storage.from(bucket).createSignedUploadUrl(`${folder}/${randomUUID()}-${safeFileName(fileName)}`);
+  if (error || !data) return { ok: false, error: deniedError };
   return { ok: true, path: data.path, token: data.token };
 }

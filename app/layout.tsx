@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import { CompanyBrandProvider } from "@/components/ui/BrandMark";
 import { DevToolbar } from "@/components/ui/DevToolbar";
 import { getAccount } from "@/lib/auth/session";
+import { getCompanySettings } from "@/lib/data/queries";
 import { MockSessionProvider } from "@/lib/mock/session";
 import "./globals.css";
 
@@ -14,14 +16,16 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const account = await getAccount();
+  const [account, company] = await Promise.all([getAccount(), getCompanySettings()]);
 
   return (
     <html lang="he" dir="rtl">
       <body>
         <MockSessionProvider account={account ? { role: account.role, name: account.name, email: account.email } : null}>
-          {children}
-          <DevToolbar />
+          <CompanyBrandProvider value={company ? { name: company.name, logoUrl: company.logoUrl } : null}>
+            {children}
+            <DevToolbar />
+          </CompanyBrandProvider>
         </MockSessionProvider>
       </body>
     </html>

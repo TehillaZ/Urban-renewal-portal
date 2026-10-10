@@ -3,11 +3,10 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { AnimatedPage } from "@/components/ui/AnimatedPage";
-import { BrandMark } from "@/components/ui/BrandMark";
+import { CompanyBrandMark } from "@/components/ui/BrandMark";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { LoadingSkeleton } from "@/components/ui/LoadingSkeleton";
 import { LogoutButton } from "@/components/ui/LogoutButton";
-import { mockCompany } from "@/lib/mock/data";
 import { useMockSession } from "@/lib/mock/session";
 
 type NavKey = "dashboard" | "apartment" | "documents" | "sign" | "completed";
@@ -42,7 +41,7 @@ export function ResidentLayout({ children, active }: ResidentLayoutProps) {
       <header className="header">
         <div className="container header-inner">
           <Link className="brand" href="/dashboard">
-            <BrandMark name={mockCompany.name} logoUrl={mockCompany.logoUrl} />
+            <CompanyBrandMark />
           </Link>
           <nav className="top-nav" aria-label="ניווט דייר">
             {navItems.map((item) => (
