@@ -81,7 +81,11 @@ export function ProjectDetails({ project, otherProjects }: ProjectDetailsProps) 
           <div className="project-building">
             <Card>
               <div style={{ padding: 16 }}>
-                <BeforeAfterSlider beforeImageUrl={project.beforeImageUrl} afterImageUrl={project.afterImageUrl} />
+                <BeforeAfterSlider
+                  beforeImageUrl={project.beforeImageUrl}
+                  afterImageUrl={project.afterImageUrl}
+                  description={`הבניין של ${project.name} לפני הפרויקט ואחריו`}
+                />
               </div>
             </Card>
             <Card>

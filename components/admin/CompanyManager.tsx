@@ -70,7 +70,7 @@ export function CompanyManager({ companies }: { companies: CompanyStats[] }) {
           </Button>
         </div>
         <div className="table-wrap">
-          <table>
+          <table className="stack-table">
             <thead>
               <tr>
                 <th>חברה</th>
@@ -87,18 +87,18 @@ export function CompanyManager({ companies }: { companies: CompanyStats[] }) {
             <tbody>
               {companies.map((company) => (
                 <tr key={company.id}>
-                  <td>
+                  <td data-label="חברה">
                     <button className="link-button" type="button" onClick={() => handleEnter(company)}>
                       {company.name}
                     </button>
                   </td>
-                  <td>
+                  <td data-label="סטטוס">
                     <Badge tone={company.active ? "success" : "warning"}>{company.active ? "פעילה" : "מושבתת"}</Badge>
                   </td>
-                  <td>{company.projects}</td>
-                  <td>{company.residents.toLocaleString("he-IL")}</td>
-                  <td>{company.residents ? `${Math.round((company.signed / company.residents) * 100)}%` : "—"}</td>
-                  <td>{company.staff}</td>
+                  <td data-label="פרויקטים">{company.projects}</td>
+                  <td data-label="דיירים">{company.residents.toLocaleString("he-IL")}</td>
+                  <td data-label="שיעור חתימות">{company.residents ? `${Math.round((company.signed / company.residents) * 100)}%` : "—"}</td>
+                  <td data-label="אנשי צוות">{company.staff}</td>
                   <td>
                     <RowMenu
                       label={`פעולות לחברה ${company.name}`}

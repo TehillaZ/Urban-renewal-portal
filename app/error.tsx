@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { startTransition, useEffect } from "react";
 import { ErrorState } from "@/components/ui/ErrorState";
 
 type ErrorPageProps = {
@@ -9,9 +10,18 @@ type ErrorPageProps = {
 };
 
 export default function ErrorPage({ error, reset }: ErrorPageProps) {
+  const router = useRouter();
   useEffect(() => {
     console.error(error);
   }, [error]);
 
-  return <ErrorState onRetry={reset} />;
+  // Most errors here come from loading server data, so "try again" reloads it from the server, then re-renders.
+  function retry() {
+    startTransition(() => {
+      router.refresh();
+      reset();
+    });
+  }
+
+  return <ErrorState onRetry={retry} />;
 }

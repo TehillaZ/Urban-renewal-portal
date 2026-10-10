@@ -105,7 +105,7 @@ export function DeveloperDashboardView({ project, stats, buildings, events, prog
               </div>
             ) : (
               <div className="table-wrap">
-                <table>
+                <table className="stack-table">
                   <thead>
                     <tr>
                       <th>בניין</th>
@@ -124,14 +124,14 @@ export function DeveloperDashboardView({ project, stats, buildings, events, prog
                       const value = building.residents ? Math.round((building.signed / building.residents) * 100) : 0;
                       return (
                         <tr key={building.id}>
-                          <td>{building.address}</td>
-                          <td>{building.floors}</td>
-                          <td>
+                          <td data-label="בניין">{building.address}</td>
+                          <td data-label="קומות">{building.floors}</td>
+                          <td data-label="סטטוס">
                             <Badge>{buildingStatusLabel(building.status)}</Badge>
                           </td>
-                          <td>{building.residents}</td>
-                          <td>{building.signed}</td>
-                          <td style={{ minWidth: 180 }}>
+                          <td data-label="דיירים">{building.residents}</td>
+                          <td data-label="חתומים">{building.signed}</td>
+                          <td data-label="אחוז" style={{ minWidth: 180 }}>
                             <ProgressBar value={value} label={`${value}%`} />
                           </td>
                           <td>

@@ -1,7 +1,7 @@
 "use client";
 
 import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
-import { CameraControls, Html, useGLTF } from "@react-three/drei";
+import { CameraControls, Html, useGLTF, useProgress } from "@react-three/drei";
 import Image from "next/image";
 import type { ReactNode, RefObject } from "react";
 import { Component, Suspense, useEffect, useMemo, useRef, useState } from "react";
@@ -91,6 +91,9 @@ export function ApartmentViewer({
   const bounds = useMemo(() => planBounds(rooms), [rooms]);
   const isTour = mode === "tour";
   const initialView = overviewCamera(bounds);
+  // Download progress of the GLB (the plan-built scene needs no download).
+  const { active, progress } = useProgress();
+  const isModelLoading = Boolean(modelUrl) && active;
 
   return (
     <ViewerErrorBoundary fallback={<ViewerFallback fallbackImageUrl={fallbackImageUrl} />}>
@@ -119,7 +122,7 @@ export function ApartmentViewer({
           />
           <directionalLight position={[-6, 4, -3]} intensity={0.35} color="#c9a962" />
 
-          <Suspense fallback={<ViewerLoading />}>
+          <Suspense fallback={modelUrl ? null : <ViewerLoading />}>
             {modelUrl ? (
               <GltfModel modelUrl={modelUrl} />
             ) : (
@@ -136,15 +139,20 @@ export function ApartmentViewer({
 
           <CameraRig mode={mode} bounds={bounds} rooms={rooms} focus={focus} />
         </Canvas>
-        {isTour ? null : <div className="viewer-hint">גרור לסיבוב · גלול לזום · לחץ על חדר</div>}
+        {isModelLoading ? <ModelLoading imageUrl={fallbackImageUrl} progress={progress} /> : null}
+        {isTour || isModelLoading ? null : <div className="viewer-hint">גרור לסיבוב · גלול לזום · לחץ על חדר</div>}
       </div>
     </ViewerErrorBoundary>
   );
 }
 
+// Decoder for Draco-compressed models, served from this site (public/draco, copied from three.js) rather than
+// Google's CDN — so a network filter that blocks the CDN can't break compressed models. Meshopt needs no file.
+const DRACO_DECODER_PATH = "/draco/";
+
 // A real model is expected in meters, centred on the apartment.
 function GltfModel({ modelUrl }: { modelUrl: string }) {
-  const gltf = useGLTF(modelUrl);
+  const gltf = useGLTF(modelUrl, DRACO_DECODER_PATH);
 
   return <primitive object={gltf.scene} />;
 }
@@ -549,6 +557,19 @@ function ViewerLoading() {
         </div>
       </div>
     </Html>
+  );
+}
+
+/** While a GLB downloads: the apartment's render image with the progress, so there is something to look at. */
+function ModelLoading({ imageUrl, progress }: { imageUrl: string; progress: number }) {
+  return (
+    <div className="viewer-model-loading" role="status">
+      <Image src={imageUrl} unoptimized={imageUrl.endsWith(".svg")} alt="הדמיית הדירה" fill sizes="(max-width: 900px) 100vw, 60vw" />
+      <div className="viewer-model-loading-badge">
+        <span className="viewer-spinner" aria-hidden="true" />
+        טוען מודל תלת-ממד… {Math.round(progress)}%
+      </div>
+    </div>
   );
 }
 

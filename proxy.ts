@@ -49,6 +49,6 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Everything except Next.js internals and static files.
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|glb|gltf)$).*)"],
+  // Everything except Next.js internals and static files (incl. the 3D model decoder in public/draco).
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|draco/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|glb|gltf)$).*)"],
 };

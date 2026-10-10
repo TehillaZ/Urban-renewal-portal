@@ -38,7 +38,7 @@ export function ResidentTable(props: ResidentTableProps) {
   const { residents } = props;
   return (
     <div className="table-wrap">
-      <table>
+      <table className="stack-table">
         <thead>
           <tr>
             <th>שם</th>
@@ -46,7 +46,7 @@ export function ResidentTable(props: ResidentTableProps) {
             <th>בניין</th>
             <th>דירה</th>
             <th>סטטוס</th>
-            <th>דירה</th>
+            <th>דירה עתידית</th>
             <th>
               <span className="visually-hidden">פעולות</span>
             </th>
@@ -55,20 +55,20 @@ export function ResidentTable(props: ResidentTableProps) {
         <tbody>
           {residents.map((resident) => (
             <tr key={resident.id}>
-              <td>{resident.name}</td>
-              <td dir="ltr" style={{ textAlign: "right" }}>
-                {resident.phone}
+              <td data-label="שם">{resident.name}</td>
+              <td data-label="טלפון">
+                <span dir="ltr">{resident.phone}</span>
               </td>
-              <td>{resident.building}</td>
-              <td>{resident.apt}</td>
-              <td>
+              <td data-label="בניין">{resident.building}</td>
+              <td data-label="דירה">{resident.apt}</td>
+              <td data-label="סטטוס">
                 {resident.archived ? (
                   <Badge>בארכיון</Badge>
                 ) : (
                   <Badge tone={resident.signed ? "success" : "warning"}>{resident.signed ? "חתום" : "ממתין"}</Badge>
                 )}
               </td>
-              <td>{resident.hasApartment ? <Badge tone="success">מוגדרת</Badge> : <span className="muted">טרם הוגדרה</span>}</td>
+              <td data-label="דירה עתידית">{resident.hasApartment ? <Badge tone="success">מוגדרת</Badge> : <span className="muted">טרם הוגדרה</span>}</td>
               <td>
                 <RowMenu label={`פעולות עבור ${resident.name}`} items={rowActions(resident, props)} />
               </td>

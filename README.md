@@ -121,6 +121,18 @@ first unsigned resident with no email. One role at a time per email: log out and
 - If the network or Supabase fails during a demo: set `NEXT_PUBLIC_DATA_SOURCE=mock` and restart — mock mode keeps the
   old demo login (code `123456`, role picked on the login screen).
 
+## 3D models
+
+A resident's future apartment can have a GLB model (developer → residents → ··· → דירה עתידית); without one, the 3D view
+and tour are built from the apartment plan. While a model downloads, the viewer shows the render image with the progress.
+
+- Compress models before uploading — the form warns above 10MB:
+  `npx @gltf-transform/cli optimize in.glb out.glb --compress draco` (Meshopt works too).
+- The Draco decoder is served from this site (`public/draco/`, copied from `three/examples/jsm/libs/draco/gltf`), not
+  from Google's CDN, so network filters that block the CDN don't break compressed models. After a `three` upgrade, copy
+  the three files again.
+- NetFree blocks GLB downloads from Supabase Storage: behind it the viewer falls back to the render image.
+
 ## Checks
 
 ```bash

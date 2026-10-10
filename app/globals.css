@@ -891,6 +891,22 @@ th {
   font-size: 0.92rem;
 }
 
+.form-warning {
+  color: var(--warning);
+  font-size: 0.8rem;
+  line-height: 1.6;
+}
+
+.form-warning code {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-size: 0.75rem;
+  word-break: break-all;
+}
+
 .field.invalid {
   border-color: var(--error);
 }
@@ -2668,4 +2684,108 @@ th {
   background: rgba(10, 10, 15, 0.75);
   color: var(--text-primary);
   font-size: 0.75rem;
+}
+
+/* 3D viewer: the render image with download progress while a GLB loads. */
+.viewer-model-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: end center;
+  padding: 18px;
+  background: var(--bg-secondary);
+}
+
+.viewer-model-loading img {
+  object-fit: cover;
+  opacity: 0.55;
+}
+
+.viewer-model-loading-badge {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: rgba(10, 10, 15, 0.8);
+  font-size: 0.9rem;
+}
+
+.viewer-model-loading-badge .viewer-spinner {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  border-width: 2px;
+}
+
+/* Tables with .stack-table become one card per row on a phone: each cell shows its column name (data-label)
+   beside the value, so no column hides off to the side. Cells without a label (row actions) sit at the end. */
+@media (max-width: 640px) {
+  .stack-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .stack-table,
+  .stack-table tbody,
+  .stack-table tr,
+  .stack-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .stack-table tr {
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .stack-table td {
+    display: flex;
+    min-height: 34px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 4px 0;
+    border: 0;
+    white-space: normal;
+  }
+
+  .stack-table td[data-label]::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    color: var(--text-secondary);
+    font-size: 0.85rem;
+  }
+
+  .stack-table td:not([data-label]) {
+    justify-content: flex-end;
+  }
+
+  /* A block value (e.g. a progress bar) takes the room beside its label instead of collapsing. */
+  .stack-table td > div {
+    flex: 1;
+    min-width: 0;
+    max-width: 65%;
+  }
+
+  .stack-table td > div p {
+    margin-bottom: 4px;
+  }
+
+  .stack-table td:first-child {
+    font-weight: 600;
+  }
+}
+
+/* Developer dashboard numbers: two per row on a phone instead of four full-width cards. */
+@media (max-width: 900px) {
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

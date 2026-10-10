@@ -18,6 +18,9 @@ type ApartmentSetupModalProps = {
   onError: (message: string) => void;
 };
 
+// Above this a model is slow on a phone connection; the form suggests compressing it.
+const LARGE_MODEL_BYTES = 10 * 1024 * 1024;
+
 type Fields = {
   typeId: string;
   sizeBefore: number;
@@ -192,8 +195,14 @@ export function ApartmentSetupModal({ projectId, resident, onClose, onSaved, onE
               מודל תלת-ממד (GLB, עד {formatBytes(BUCKETS["models-3d"].maxBytes)}) — לא חובה
               <input className="field" type="file" accept={BUCKETS["models-3d"].accept} disabled={removeModel} onChange={(event) => setModelFile(event.target.files?.[0] ?? null)} />
               <span className="muted" style={{ fontSize: ".8rem" }}>
-                בלי מודל, הסיור בתלת-ממד נבנה מתוכנית הדירה.
+                בלי מודל, הסיור בתלת-ממד נבנה מתוכנית הדירה. מומלץ מודל דחוס (Draco/Meshopt), שנטען מהר גם בטלפון.
               </span>
+              {modelFile && modelFile.size > LARGE_MODEL_BYTES ? (
+                <span className="form-warning" role="status">
+                  הקובץ גדול ({formatBytes(modelFile.size)}) ויטען לאט אצל הדיירים. כדאי לדחוס אותו קודם:{" "}
+                  <code dir="ltr">npx @gltf-transform/cli optimize in.glb out.glb --compress draco</code>
+                </span>
+              ) : null}
             </label>
             {current?.model3dUrl ? (
               <label className="checkbox-row">

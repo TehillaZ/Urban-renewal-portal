@@ -8,6 +8,8 @@ type BeforeAfterSliderProps = {
   afterImageUrl: string;
   beforeLabel?: string;
   afterLabel?: string;
+  /** What is compared, for screen readers (the images themselves are CSS backgrounds). */
+  description?: string;
 };
 
 export function BeforeAfterSlider({
@@ -15,6 +17,7 @@ export function BeforeAfterSlider({
   afterImageUrl,
   beforeLabel = "לפני",
   afterLabel = "אחרי",
+  description,
 }: BeforeAfterSliderProps) {
   const sliderRef = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState(50);
@@ -62,7 +65,8 @@ export function BeforeAfterSlider({
       ref={sliderRef}
       className="before-after-slider"
       role="slider"
-      aria-label="השוואת לפני ואחרי"
+      aria-label={description ? `השוואת לפני ואחרי: ${description}` : "השוואת לפני ואחרי"}
+      aria-valuetext={`${Math.round(position)}% מתמונת ה${beforeLabel} מוצגים`}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(position)}

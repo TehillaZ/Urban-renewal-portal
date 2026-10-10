@@ -87,7 +87,7 @@ export function StaffManager({ staff, companies, currentEmail }: StaffManagerPro
         </p>
 
         <div className="table-wrap">
-          <table>
+          <table className="stack-table">
             <thead>
               <tr>
                 <th>מייל</th>
@@ -102,11 +102,11 @@ export function StaffManager({ staff, companies, currentEmail }: StaffManagerPro
             <tbody>
               {staff.map((member) => (
                 <tr key={member.email}>
-                  <td dir="ltr" style={{ textAlign: "right" }}>
-                    {member.email}
+                  <td data-label="מייל">
+                    <span dir="ltr">{member.email}</span>
                     {member.email === currentEmail ? <span className="muted"> (את/ה)</span> : null}
                   </td>
-                  <td>
+                  <td data-label="תפקיד">
                     <Badge tone={member.role === "admin" ? "warning" : "info"}>{ROLE_LABELS[member.role]}</Badge>
                     {member.demo ? (
                       <span title="מייל הדגמה: בכל כניסה בוחרים לו תפקיד, והבחירה מחליפה את ההגדרה כאן">
@@ -115,8 +115,10 @@ export function StaffManager({ staff, companies, currentEmail }: StaffManagerPro
                       </span>
                     ) : null}
                   </td>
-                  <td>{member.companyName ?? "כל החברות"}</td>
-                  <td className="muted">{formatLastLogin(member.lastSignInAt)}</td>
+                  <td data-label="חברה">{member.companyName ?? "כל החברות"}</td>
+                  <td data-label="כניסה אחרונה" className="muted">
+                    {formatLastLogin(member.lastSignInAt)}
+                  </td>
                   <td>
                     <RowMenu
                       label={`פעולות ל-${member.email}`}

@@ -100,7 +100,7 @@ export function BuildingManager({ projectId, buildings: initialBuildings }: Buil
         </div>
       ) : (
         <div className="table-wrap">
-          <table>
+          <table className="stack-table">
             <thead>
               <tr>
                 <th>כתובת</th>
@@ -118,13 +118,13 @@ export function BuildingManager({ projectId, buildings: initialBuildings }: Buil
                 const percentage = building.residents ? Math.round((building.signed / building.residents) * 100) : 0;
                 return (
                   <tr key={building.id}>
-                    <td>{building.address}</td>
-                    <td>{building.floors}</td>
-                    <td>
+                    <td data-label="כתובת">{building.address}</td>
+                    <td data-label="קומות">{building.floors}</td>
+                    <td data-label="סטטוס">
                       <Badge>{buildingStatusLabel(building.status)}</Badge>
                     </td>
-                    <td>{building.residents}</td>
-                    <td style={{ minWidth: 160 }}>
+                    <td data-label="דיירים">{building.residents}</td>
+                    <td data-label="חתימות" style={{ minWidth: 160 }}>
                       <ProgressBar value={percentage} label={`${building.signed}/${building.residents} · ${percentage}%`} />
                     </td>
                     <td>
