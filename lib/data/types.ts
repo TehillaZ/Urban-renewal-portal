@@ -74,3 +74,15 @@ export type CompanyStats = {
   signed: number;
   staff: number;
 };
+
+/** Admin analytics screen (admin_analytics()). Months are "YYYY-MM", oldest first. */
+export type AdminAnalytics = {
+  signaturesByMonth: { month: string; count: number }[];
+  projectsByStatus: Record<string, number>;
+  residents: number;
+  /** Residents who logged in during the last 30 days. */
+  activeResidents: number;
+};
+
+/** A project's signing progress at the end of each recent month (project_signing_progress()). */
+export type SigningProgressPoint = { month: string; signed: number; total: number };

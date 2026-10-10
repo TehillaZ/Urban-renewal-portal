@@ -5,7 +5,7 @@ import { cache } from "react";
 import { ACTIVE_PROJECT_COOKIE, ADMIN_COMPANY_COOKIE } from "@/lib/data/activeProject";
 import { toNotificationSettings } from "@/lib/data/companySettings";
 import { dataSource } from "@/lib/data/source";
-import type { ApartmentFuture, BuildingStats, CompanyOption, CompanySettings, CompanyStats, DeveloperStats, ProjectEvent, ProjectSummary, StaffMember, StaffRole } from "@/lib/data/types";
+import type { AdminAnalytics, ApartmentFuture, BuildingStats, CompanyOption, CompanySettings, CompanyStats, DeveloperStats, ProjectEvent, ProjectSummary, SigningProgressPoint, StaffMember, StaffRole } from "@/lib/data/types";
 import {
   mockApartmentFuture,
   mockBuildings,
@@ -312,6 +312,39 @@ export async function getCompanyStats(): Promise<CompanyStats[]> {
     signed: Number(row.signed),
     staff: Number(row.staff),
   }));
+}
+
+/** Admin analytics screen, from the database in one call. */
+export async function getAdminAnalytics(): Promise<AdminAnalytics> {
+  if (dataSource === "mock") {
+    return {
+      signaturesByMonth: ["2026-05", "2026-06", "2026-07", "2026-08", "2026-09", "2026-10"].map((month, index) => ({ month, count: [4, 6, 3, 8, 25, 3][index] })),
+      projectsByStatus: { signing: 1 },
+      residents: mockDeveloperStats.totalResidents,
+      activeResidents: 12,
+    };
+  }
+
+  const { data, error } = await (await supabaseUser()).rpc("admin_analytics");
+  if (error || !data) fail("analytics", error);
+  const row = data as { signatures_by_month: { month: string; count: number }[]; projects_by_status: Record<string, number>; residents: number; active_residents: number };
+  return {
+    signaturesByMonth: row.signatures_by_month.map((item) => ({ month: item.month, count: Number(item.count) })),
+    projectsByStatus: row.projects_by_status,
+    residents: Number(row.residents),
+    activeResidents: Number(row.active_residents),
+  };
+}
+
+/** A project's cumulative signing at the end of each of the last 6 months (RLS: only projects the user may see). */
+export async function getSigningProgress(projectId: string): Promise<SigningProgressPoint[]> {
+  if (dataSource === "mock") {
+    return ["2026-05", "2026-06", "2026-07", "2026-08", "2026-09", "2026-10"].map((month, index) => ({ month, signed: [0, 0, 0, 8, 33, 36][index], total: 50 }));
+  }
+
+  const { data, error } = await (await supabaseUser()).rpc("project_signing_progress", { target_project: projectId });
+  if (error || !data) fail("signing progress", error);
+  return (data as { month: string; signed: number; total: number }[]).map((row) => ({ month: row.month, signed: Number(row.signed), total: Number(row.total) }));
 }
 
 /** Admin staff screen: every developer/admin email (RLS: admins only), with company and last login. */

@@ -51,7 +51,7 @@ export async function linkAccount(userId: string, rawEmail: string): Promise<Rol
 
   const { data: resident } = await admin
     .from("residents")
-    .select("id, user_id, buildings(projects(company_id))")
+    .select("id, user_id, name, buildings(project_id, projects(company_id))")
     .eq("email", email)
     // Archived residents can't log in.
     .is("archived_at", null)
@@ -64,9 +64,19 @@ export async function linkAccount(userId: string, rawEmail: string): Promise<Rol
     const { error } = await admin.from("residents").update({ user_id: userId }).eq("id", resident.id);
     if (error) return null;
   }
-  const building = resident.buildings as unknown as { projects: { company_id: string } };
+  const building = resident.buildings as unknown as { project_id: string; projects: { company_id: string } };
   const { error } = await admin.from("profiles").upsert({ id: userId, role: "resident", company_id: building.projects.company_id });
-  return error ? null : "resident";
+  if (error) return null;
+
+  // Every resident login goes through here (code and email link), so this is where it is logged — the developer's
+  // activity list and the admin's "active residents" read it. A failed log never blocks the login.
+  await admin.from("events").insert({
+    project_id: building.project_id,
+    type: "login",
+    description: `${resident.name} נכנס/ה לפורטל`,
+    metadata: { resident_id: resident.id },
+  });
+  return "resident";
 }
 
 /** Login accounts (auth.users) by lowercase email — for the staff screen. Admin client: only call after checking the caller is an admin. */

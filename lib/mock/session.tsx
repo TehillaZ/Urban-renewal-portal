@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { Role } from "@/lib/auth/roles";
+import { APP_TIME_ZONE } from "@/lib/dates";
 import { mockResident, mockResidentSigned, type Resident } from "@/lib/mock/data";
 
 // Mock session: role + dev-toolbar state in localStorage. In Supabase mode the real login comes in as `account`
@@ -112,5 +113,5 @@ export function formatHebrewDate(iso: string | null) {
     return "";
   }
 
-  return new Date(iso).toLocaleDateString("he-IL", { day: "numeric", month: "long", year: "numeric" });
+  return new Date(iso).toLocaleDateString("he-IL", { day: "numeric", month: "long", year: "numeric", timeZone: APP_TIME_ZONE });
 }

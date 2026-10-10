@@ -2520,3 +2520,88 @@ th {
   border-color: var(--accent-gold);
   color: var(--accent-gold);
 }
+
+/* Column chart (components/ui/ColumnChart.tsx): thin columns from one hairline baseline. */
+.column-chart-plot {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  border-bottom: 1px solid var(--border);
+}
+
+.column-chart-slot {
+  position: relative;
+  display: flex;
+  flex: 1;
+  height: 100%;
+  align-items: flex-end;
+  justify-content: center;
+  outline: none;
+  cursor: default;
+}
+
+.column-chart-slot:focus-visible {
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 2px var(--accent-gold);
+}
+
+.column-chart-bar {
+  width: min(24px, 60%);
+  border-radius: 4px 4px 0 0;
+  background: var(--accent-gold);
+}
+
+.column-chart-slot:hover .column-chart-bar,
+.column-chart-slot:focus-visible .column-chart-bar {
+  filter: brightness(1.15);
+}
+
+.column-chart-cap {
+  position: absolute;
+  color: var(--text-primary);
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.column-chart-tooltip {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-card);
+  font-size: 0.8rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.column-chart-target {
+  position: absolute;
+  inset-inline: 0;
+  border-top: 1px solid var(--text-secondary);
+  pointer-events: none;
+}
+
+.column-chart-target span {
+  position: absolute;
+  inset-inline-start: 0;
+  bottom: 2px;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+}
+
+.column-chart-axis {
+  display: flex;
+  margin-top: 8px;
+}
+
+.column-chart-axis span {
+  flex: 1;
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  text-align: center;
+}

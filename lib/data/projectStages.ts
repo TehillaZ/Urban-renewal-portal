@@ -6,3 +6,12 @@ export const STARTING_STAGES = ["תכנון", "היתר", "חתימות"] as con
 
 // The signing-target choices in the project settings.
 export const SIGNATURE_TARGETS = [66, 80, 100] as const;
+
+// projects.status, as the admin analytics screen shows it (in this order).
+export const PROJECT_STATUS_LABELS: Record<string, string> = {
+  draft: "טיוטה",
+  active: "פעיל",
+  signing: "חתימות",
+  construction: "בנייה",
+  completed: "הסתיים",
+};

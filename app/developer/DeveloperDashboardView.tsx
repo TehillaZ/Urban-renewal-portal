@@ -8,22 +8,34 @@ import { KpiCard } from "@/components/developer/KpiCard";
 import { Badge } from "@/components/ui/Badge";
 import { Button, LinkButton } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { ColumnChart } from "@/components/ui/ColumnChart";
 import { Modal } from "@/components/ui/Modal";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { Toast, useToast } from "@/components/ui/Toast";
 import { buildingStatusLabel } from "@/lib/data/buildingStatus";
-import type { BuildingStats, DeveloperStats, ProjectEvent, ProjectSummary } from "@/lib/data/types";
+import type { BuildingStats, DeveloperStats, ProjectEvent, ProjectSummary, SigningProgressPoint } from "@/lib/data/types";
+import { APP_TIME_ZONE, monthLabel } from "@/lib/dates";
 
 type DeveloperDashboardViewProps = {
   project: ProjectSummary;
   stats: DeveloperStats;
   buildings: BuildingStats[];
   events: ProjectEvent[];
+  progress: SigningProgressPoint[];
 };
 
-const eventIcons: Record<string, string> = { signature: "✍", signature_reset: "↺", invite: "+", stage_change: "➜" };
+const eventIcons: Record<string, string> = {
+  signature: "✍",
+  signature_reset: "↺",
+  invite: "+",
+  stage_change: "➜",
+  login: "⇥",
+  view_document: "◉",
+  document_upload: "▤",
+  project_created: "★",
+};
 
-export function DeveloperDashboardView({ project, stats, buildings, events }: DeveloperDashboardViewProps) {
+export function DeveloperDashboardView({ project, stats, buildings, events, progress }: DeveloperDashboardViewProps) {
   const [isUpdateOpen, setIsUpdateOpen] = useState(false);
   const { toast, showToast } = useToast();
 
@@ -42,6 +54,28 @@ export function DeveloperDashboardView({ project, stats, buildings, events }: De
           <KpiCard label="בניינים" value={stats.buildingsCount} />
           <KpiCard label="ממתינים" value={stats.pendingSignatures} hint="טרם חתמו" />
         </div>
+
+        {stats.totalResidents ? (
+          <Card>
+            <div style={{ display: "grid", gap: 18, padding: 24 }}>
+              <div>
+                <h2 style={{ margin: 0 }}>התקדמות חתימות</h2>
+                <p className="muted" style={{ margin: "4px 0 0" }}>
+                  אחוז הדיירים שחתמו עד סוף כל חודש, מתוך הדיירים בפרויקט היום
+                </p>
+              </div>
+              <ColumnChart
+                title="התקדמות חתימות לפי חודש"
+                max={100}
+                target={{ value: project.signatureTarget, label: `יעד ${project.signatureTarget}%` }}
+                data={progress.map((point) => {
+                  const percent = point.total ? Math.round((point.signed / point.total) * 100) : 0;
+                  return { key: point.month, label: monthLabel(point.month), value: percent, display: `${percent}%`, detail: `${point.signed} מתוך ${point.total} דיירים` };
+                })}
+              />
+            </div>
+          </Card>
+        ) : null}
 
         <Card>
           <div style={{ display: "grid", gap: 18, padding: 24 }}>
@@ -113,7 +147,7 @@ export function DeveloperDashboardView({ project, stats, buildings, events }: De
                     </span>
                     <span>{event.description}</span>
                     <time className="muted" dateTime={event.createdAt}>
-                      {new Date(event.createdAt).toLocaleString("he-IL", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+                      {new Date(event.createdAt).toLocaleString("he-IL", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: APP_TIME_ZONE })}
                     </time>
                   </li>
                 ))}

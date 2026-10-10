@@ -11,6 +11,7 @@ import { Modal } from "@/components/ui/Modal";
 import { Toast, useToast } from "@/components/ui/Toast";
 import { addStaff, removeStaff, updateStaff } from "@/lib/data/actions";
 import type { CompanyOption, StaffMember, StaffRole } from "@/lib/data/types";
+import { APP_TIME_ZONE } from "@/lib/dates";
 
 type StaffManagerProps = {
   staff: StaffMember[];
@@ -23,7 +24,7 @@ const ROLE_LABELS: Record<StaffRole, string> = { developer: "יזם", admin: "א
 
 function formatLastLogin(iso: string | null) {
   if (!iso) return "עוד לא נכנס/ה";
-  return new Date(iso).toLocaleString("he-IL", { timeZone: "Asia/Jerusalem", day: "numeric", month: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  return new Date(iso).toLocaleString("he-IL", { timeZone: APP_TIME_ZONE, day: "numeric", month: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
 // Admin staff screen: who may log in as a developer (and for which company) or as an admin.
