@@ -19,6 +19,8 @@ type ResidentTableProps = {
   onRemind: (resident: ResidentTableRow) => void;
   /** Email the portal invitation again (residents with an email). */
   onInvite: (resident: ResidentTableRow) => void;
+  /** A personal login link to send by WhatsApp/SMS (residents with an email). */
+  onLoginLink: (resident: ResidentTableRow) => void;
   onToggleSigned: (resident: ResidentTableRow) => void;
 };
 
@@ -27,7 +29,12 @@ function rowActions(resident: ResidentTableRow, props: ResidentTableProps) {
   return [
     { label: "עריכה", onSelect: () => props.onEdit(resident) },
     { label: "דירה עתידית", onSelect: () => props.onApartment(resident) },
-    ...(resident.email ? [{ label: "שלח הזמנה שוב", onSelect: () => props.onInvite(resident) }] : []),
+    ...(resident.email
+      ? [
+          { label: "קישור כניסה (וואטסאפ)", onSelect: () => props.onLoginLink(resident) },
+          { label: "שלח הזמנה שוב במייל", onSelect: () => props.onInvite(resident) },
+        ]
+      : []),
     ...(resident.signed || !resident.email ? [] : [{ label: "שלח תזכורת לחתימה", onSelect: () => props.onRemind(resident) }]),
     { label: resident.signed ? "סמן כממתין" : "סמן כחתום", onSelect: () => props.onToggleSigned(resident) },
     { label: resident.signed ? "העברה לארכיון" : "מחיקה", onSelect: () => props.onRemove(resident) },

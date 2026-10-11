@@ -2,6 +2,7 @@
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { consumeLoginLink } from "@/lib/auth/loginLinks";
 import { canPickRole } from "@/lib/auth/multiRole";
 import { roleHome, type Role } from "@/lib/auth/roles";
 import { linkAccount } from "@/lib/auth/session";
@@ -179,6 +180,30 @@ export async function verifyLoginCode(rawEmail: string, code: string, pickedRole
   if (!role) {
     await supabase.auth.signOut();
     return { ok: false, error: "המייל לא רשום במערכת" };
+  }
+  return { ok: true, home: roleHome[role] };
+}
+
+/**
+ * "Click to enter" on a personal login link (app/auth/invite): uses the link once, starts the session for its email
+ * (a Supabase login token made on the server — nothing is emailed) and links the account like a code login does.
+ */
+export async function enterWithLoginLink(token: string): Promise<ActionResult<{ home: string }>> {
+  if (dataSource !== "supabase") return { ok: false, error: "כניסה בקישור זמינה רק במצב Supabase" };
+  const email = await consumeLoginLink(token);
+  if (!email) return { ok: false, error: "הקישור כבר שומש או שפג תוקפו. בקשו מהחברה קישור חדש." };
+  if ((await registrationStatus(email)) !== "yes") return { ok: false, error: "החשבון הזה לא פעיל. פנו לחברה היזמית." };
+
+  const { data: link, error: linkError } = await supabaseAdmin().auth.admin.generateLink({ type: "magiclink", email });
+  if (linkError || !link) return { ok: false, error: "הכניסה נכשלה. נסו שוב." };
+  const supabase = await supabaseUser();
+  const { data, error } = await supabase.auth.verifyOtp({ token_hash: link.properties.hashed_token, type: "email" });
+  if (error || !data.user) return { ok: false, error: "הכניסה נכשלה. נסו שוב." };
+
+  const role = await linkAccount(data.user.id, email);
+  if (!role) {
+    await supabase.auth.signOut();
+    return { ok: false, error: "החשבון הזה לא פעיל. פנו לחברה היזמית." };
   }
   return { ok: true, home: roleHome[role] };
 }

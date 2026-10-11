@@ -6,6 +6,7 @@ import { cookies, headers } from "next/headers";
 import { after } from "next/server";
 import { DEFAULT_STYLE, isApartmentStyle, type ApartmentStyle } from "@/lib/apartment/styles";
 import { APARTMENT_TYPE_COLUMNS, countRooms, toApartmentType, type ApartmentType } from "@/lib/apartment/types";
+import { createLoginLink } from "@/lib/auth/loginLinks";
 import { authUsersByEmail, requireAccount } from "@/lib/auth/session";
 import { ACTIVE_PROJECT_COOKIE, ADMIN_COMPANY_COOKIE } from "@/lib/data/activeProject";
 import { BUILDING_STATUSES, MAX_FLOORS, type BuildingStatus } from "@/lib/data/buildingStatus";
@@ -1194,4 +1195,46 @@ export async function deleteCompletedProject(companyId: string, id: string): Pro
 
   refreshAll();
   return { ok: true };
+}
+
+// ---------- Personal login links (lib/auth/loginLinks.ts) ----------
+
+export type LoginLinkResult = ActionResult<{ url: string; expiresAt: string; name: string; phone: string | null }>;
+
+/** Developer creates a login link for a resident (sent by WhatsApp/SMS). RLS decides whose residents they may read. */
+export async function createResidentLoginLink(residentId: string): Promise<LoginLinkResult> {
+  if (dataSource === "mock") return { ok: false, error: "קישורי כניסה זמינים רק במצב Supabase" };
+  const account = await requireAccount();
+  const { data: resident } = await (await supabaseUser())
+    .from("residents")
+    .select("name, phone, email, archived_at, buildings(project_id)")
+    .eq("id", residentId)
+    .maybeSingle();
+  if (!resident || resident.archived_at) return { ok: false, error: "הדייר לא נמצא" };
+  if (!resident.email) return { ok: false, error: "לדייר אין מייל — הוסיפו מייל בעריכת הדייר (המייל הוא שם המשתמש שלו)" };
+
+  const link = await createLoginLink(resident.email, account.userId);
+  if (!link) return { ok: false, error: "יצירת הקישור נכשלה" };
+  await supabaseAdmin()
+    .from("events")
+    .insert({
+      project_id: (resident.buildings as unknown as { project_id: string }).project_id,
+      type: "invite",
+      description: `נוצר קישור כניסה אישי ל${resident.name}`,
+      metadata: { resident_id: residentId, login_link: true },
+    });
+  return { ok: true, url: await portalUrl(`/auth/invite?token=${link.token}`), expiresAt: link.expiresAt, name: resident.name, phone: resident.phone };
+}
+
+/** Admin creates a login link for a staff member. */
+export async function createStaffLoginLink(email: string): Promise<LoginLinkResult> {
+  if (dataSource === "mock") return { ok: false, error: "קישורי כניסה זמינים רק במצב Supabase" };
+  const account = await requireAdmin();
+  if (!account) return { ok: false, error: "רק אדמין יכול ליצור קישור לאיש צוות" };
+  const { data: member } = await (await supabaseUser()).from("staff").select("email").eq("email", email).maybeSingle();
+  if (!member) return { ok: false, error: "איש הצוות לא נמצא" };
+
+  const link = await createLoginLink(member.email, account.userId);
+  if (!link) return { ok: false, error: "יצירת הקישור נכשלה" };
+  return { ok: true, url: await portalUrl(`/auth/invite?token=${link.token}`), expiresAt: link.expiresAt, name: member.email, phone: null };
 }

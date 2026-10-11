@@ -7,9 +7,10 @@ import { RowMenu } from "@/components/developer/ResidentTable";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { LoginLinkModal } from "@/components/ui/LoginLinkModal";
 import { Modal } from "@/components/ui/Modal";
 import { Toast, useToast } from "@/components/ui/Toast";
-import { addStaff, removeStaff, updateStaff } from "@/lib/data/actions";
+import { addStaff, createStaffLoginLink, removeStaff, updateStaff } from "@/lib/data/actions";
 import type { CompanyOption, StaffMember, StaffRole } from "@/lib/data/types";
 import { APP_TIME_ZONE } from "@/lib/dates";
 
@@ -34,6 +35,7 @@ export function StaffManager({ staff, companies, currentEmail }: StaffManagerPro
   // null = closed, "new" = adding, otherwise the member being edited.
   const [editing, setEditing] = useState<StaffMember | "new" | null>(null);
   const [removing, setRemoving] = useState<StaffMember | null>(null);
+  const [linkFor, setLinkFor] = useState<StaffMember | null>(null);
   const [role, setRole] = useState<StaffRole>("developer");
   const [isSaving, setIsSaving] = useState(false);
   const { toast, showToast } = useToast();
@@ -123,6 +125,7 @@ export function StaffManager({ staff, companies, currentEmail }: StaffManagerPro
                     <RowMenu
                       label={`פעולות ל-${member.email}`}
                       items={[
+                        { label: "קישור כניסה (וואטסאפ)", onSelect: () => setLinkFor(member) },
                         { label: "עריכה", onSelect: () => openForm(member) },
                         { label: "הסרה", onSelect: () => setRemoving(member) },
                       ]}
@@ -185,6 +188,10 @@ export function StaffManager({ staff, companies, currentEmail }: StaffManagerPro
             </p>
           ) : null}
         </Modal>
+      ) : null}
+
+      {linkFor ? (
+        <LoginLinkModal title={`קישור כניסה אישי ל-${linkFor.email}`} create={() => createStaffLoginLink(linkFor.email)} onClose={() => setLinkFor(null)} />
       ) : null}
 
       {removing ? (

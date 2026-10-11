@@ -8,9 +8,11 @@ import { ResidentTable, type ResidentTableRow } from "@/components/developer/Res
 import { Button, LinkButton } from "@/components/ui/Button";
 import { FilterChips } from "@/components/ui/FilterChips";
 import { Modal } from "@/components/ui/Modal";
+import { LoginLinkModal } from "@/components/ui/LoginLinkModal";
 import { Toast, useToast } from "@/components/ui/Toast";
 import {
   addResident,
+  createResidentLoginLink,
   deleteResident,
   remindResidentToSign,
   resendResidentInvite,
@@ -35,6 +37,7 @@ type Dialog =
   | { kind: "edit"; resident: ResidentTableRow }
   | { kind: "remove"; resident: ResidentTableRow }
   | { kind: "apartment"; resident: ResidentTableRow }
+  | { kind: "login-link"; resident: ResidentTableRow }
   | null;
 
 type BuildingOption = { id: string; address: string };
@@ -105,7 +108,7 @@ function DirectoryContent({
 
   async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!dialog || dialog.kind === "remove" || dialog.kind === "apartment") return;
+    if (!dialog || (dialog.kind !== "add" && dialog.kind !== "edit")) return;
 
     const formData = new FormData(event.currentTarget);
     const input = {
@@ -234,6 +237,7 @@ function DirectoryContent({
             const result = await remindResidentToSign(resident.id);
             showToast(result.ok ? result.message : result.error);
           }}
+          onLoginLink={(resident) => setDialog({ kind: "login-link", resident })}
           onInvite={async (resident) => {
             const result = await resendResidentInvite(resident.id);
             showToast(result.ok ? result.message : result.error);
@@ -290,6 +294,14 @@ function DirectoryContent({
             </p>
           )}
         </Modal>
+      ) : null}
+
+      {dialog?.kind === "login-link" ? (
+        <LoginLinkModal
+          title={`קישור כניסה אישי ל${dialog.resident.name}`}
+          create={() => createResidentLoginLink(dialog.resident.id)}
+          onClose={closeDialog}
+        />
       ) : null}
 
       {dialog?.kind === "apartment" ? (

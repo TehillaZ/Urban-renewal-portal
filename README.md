@@ -95,6 +95,11 @@ EMAIL_FROM="Renewal <login@your-domain.com>"   # optional; default onboarding@re
   The link needs Supabase → Authentication → **URL Configuration** → Redirect URLs `http://localhost:3000/**`
   (and your Vercel URL).
 
+**Personal login links** (no email needed): developer → residents → ··· → "קישור כניסה (וואטסאפ)", or admin → צוות והרשאות →
+same item for staff. The link is sent by WhatsApp/SMS; opening it shows a "כניסה לפורטל" button (so link previews don't use
+it up) and one click logs the person in. A link works once, expires after 7 days, and a new link cancels the previous one;
+only its SHA-256 hash is stored (`login_links`, `lib/auth/loginLinks.ts`). Useful while Resend can only email the owner.
+
 **Project emails** (`lib/email/notify.ts`, templates in `lib/email/templates.ts`) — resident invitation, project-stage
 update, signature request/reminder, signature confirmation + developer alert. They follow the company's notification
 switches (developer → הגדרות), go out after the action has answered, and each send is logged as an `email` event
