@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { Toast, useToast } from "@/components/ui/Toast";
+import { useSyncedState } from "@/components/ui/useSyncedState";
 import { addBuilding, deleteBuilding, updateBuilding } from "@/lib/data/actions";
 import { BUILDING_STATUSES, MAX_FLOORS, buildingStatusLabel, type BuildingStatus } from "@/lib/data/buildingStatus";
 import type { BuildingStats } from "@/lib/data/types";
@@ -21,7 +22,7 @@ type BuildingManagerProps = {
 // "Buildings" tab of a project: list with status and signing progress; add, edit and delete (empty buildings only).
 export function BuildingManager({ projectId, buildings: initialBuildings }: BuildingManagerProps) {
   const router = useRouter();
-  const [buildings, setBuildings] = useState(initialBuildings);
+  const [buildings, setBuildings] = useSyncedState(initialBuildings);
   // null = closed, "new" = adding, otherwise the building being edited.
   const [editing, setEditing] = useState<BuildingStats | "new" | null>(null);
   const [deleting, setDeleting] = useState<BuildingStats | null>(null);

@@ -10,6 +10,7 @@ import { FilterChips } from "@/components/ui/FilterChips";
 import { Modal } from "@/components/ui/Modal";
 import { LoginLinkModal } from "@/components/ui/LoginLinkModal";
 import { Toast, useToast } from "@/components/ui/Toast";
+import { useSyncedState } from "@/components/ui/useSyncedState";
 import {
   addResident,
   createResidentLoginLink,
@@ -78,7 +79,7 @@ function DirectoryContent({
   initialBuilding: string;
 }) {
   const router = useRouter();
-  const [residents, setResidents] = useState<ResidentTableRow[]>(initialResidents);
+  const [residents, setResidents] = useSyncedState<ResidentTableRow[]>(initialResidents);
   const [isSaving, setIsSaving] = useState(false);
   // A failed save stays visible inside the dialog (a toast is too easy to miss) until a field changes.
   const [formError, setFormError] = useState("");

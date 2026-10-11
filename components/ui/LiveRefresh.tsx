@@ -8,15 +8,16 @@ import { dataSource } from "@/lib/data/source";
 const FALLBACK_REFRESH_MS = 60_000;
 
 /**
- * Keeps a project screen live: listens (Supabase Realtime, as the logged-in user — RLS decides what arrives) for
- * changes to the project row (signing %, stage) and new events in it (signatures, updates), and reloads the page
- * data. If the live connection can't be made, it reloads every minute instead. Renders nothing.
+ * Keeps a screen live: listens (Supabase Realtime, as the logged-in user — RLS decides what arrives) for changes to
+ * the project row (signing %, stage) and new events in it (signatures, updates), and reloads the page data. Without
+ * a projectId it listens to every project the user may see (projects list, admin screens). If the live connection
+ * can't be made, it reloads every minute instead. Renders nothing.
  */
-export function LiveRefresh({ projectId }: { projectId: string }) {
+export function LiveRefresh({ projectId }: { projectId?: string }) {
   const router = useRouter();
 
   useEffect(() => {
-    if (dataSource !== "supabase" || !projectId) return;
+    if (dataSource !== "supabase") return;
 
     const supabase = createBrowserClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -28,9 +29,9 @@ export function LiveRefresh({ projectId }: { projectId: string }) {
     };
 
     const channel = supabase
-      .channel(`project-${projectId}`)
-      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "projects", filter: `id=eq.${projectId}` }, refresh)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "events", filter: `project_id=eq.${projectId}` }, refresh);
+      .channel(`live-${projectId ?? "all"}`)
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "projects", ...(projectId ? { filter: `id=eq.${projectId}` } : {}) }, refresh)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "events", ...(projectId ? { filter: `project_id=eq.${projectId}` } : {}) }, refresh);
     let cancelled = false;
 
     // Join as the logged-in user: without their token the channel connects anonymously and RLS lets nothing through.

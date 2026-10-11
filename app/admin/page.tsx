@@ -1,6 +1,7 @@
 import { AdminLayout } from "@/components/admin/AdminLayout";
 import { CompanyManager } from "@/components/admin/CompanyManager";
 import { KpiCard } from "@/components/developer/KpiCard";
+import { LiveRefresh } from "@/components/ui/LiveRefresh";
 import { getCompanyStats } from "@/lib/data/queries";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +21,7 @@ export default async function AdminPage() {
         </div>
         <CompanyManager companies={companies} />
       </div>
+      <LiveRefresh />
     </AdminLayout>
   );
 }

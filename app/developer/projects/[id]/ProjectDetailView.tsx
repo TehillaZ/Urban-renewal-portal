@@ -14,6 +14,7 @@ import { Card } from "@/components/ui/Card";
 import { FilterChips } from "@/components/ui/FilterChips";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { Toast, useToast } from "@/components/ui/Toast";
+import { useSyncedState } from "@/components/ui/useSyncedState";
 import { advanceProjectStage, setActiveProject, updateProject } from "@/lib/data/actions";
 import { SIGNATURE_TARGETS } from "@/lib/data/projectStages";
 import type { BuildingStats, ProjectSummary } from "@/lib/data/types";
@@ -42,7 +43,7 @@ export function ProjectDetailView({ project, documents, residents, buildings, in
   const [projectName, setProjectName] = useState(project.name);
   const [signatureTarget, setSignatureTarget] = useState(project.signatureTarget);
   const [isSaving, setIsSaving] = useState(false);
-  const [timeline, setTimeline] = useState<TimelineStep[]>(project.timeline);
+  const [timeline, setTimeline] = useSyncedState<TimelineStep[]>(project.timeline);
   const { toast, showToast } = useToast();
   const router = useRouter();
   const activeProjectId = useActiveProject()?.activeProjectId;

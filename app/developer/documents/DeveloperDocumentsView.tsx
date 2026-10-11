@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Modal } from "@/components/ui/Modal";
 import { Toast, useToast } from "@/components/ui/Toast";
+import { useSyncedState } from "@/components/ui/useSyncedState";
 import { createDocument, deleteDocument, updateDocument } from "@/lib/data/actions";
 import { DOCUMENT_LIMITS, DOCUMENT_TYPES, documentTypeLabel } from "@/lib/data/documentTypes";
 import type { DocumentItem, DocumentSection } from "@/lib/mock/data";
@@ -23,7 +24,7 @@ type DeveloperDocumentsViewProps = {
 // Documents are written here as text (title, type, a plain explanation and sections) — no PDF files (PLAN.md decision 7).
 export function DeveloperDocumentsView({ projectId, projectName, documents: initialDocuments }: DeveloperDocumentsViewProps) {
   const router = useRouter();
-  const [documents, setDocuments] = useState(initialDocuments);
+  const [documents, setDocuments] = useSyncedState(initialDocuments);
   // null = closed, "new" = writing a new document, otherwise the document being edited.
   const [editing, setEditing] = useState<DocumentItem | "new" | null>(null);
   const [deleting, setDeleting] = useState<DocumentItem | null>(null);

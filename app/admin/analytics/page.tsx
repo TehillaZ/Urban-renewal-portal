@@ -2,6 +2,7 @@ import { AdminLayout } from "@/components/admin/AdminLayout";
 import { KpiCard } from "@/components/developer/KpiCard";
 import { Card } from "@/components/ui/Card";
 import { ColumnChart } from "@/components/ui/ColumnChart";
+import { LiveRefresh } from "@/components/ui/LiveRefresh";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { PROJECT_STATUS_LABELS } from "@/lib/data/projectStages";
 import { getAdminAnalytics, getCompanyStats } from "@/lib/data/queries";
@@ -77,6 +78,7 @@ export default async function AdminAnalyticsPage() {
           </div>
         </Card>
       </div>
+      <LiveRefresh />
     </AdminLayout>
   );
 }

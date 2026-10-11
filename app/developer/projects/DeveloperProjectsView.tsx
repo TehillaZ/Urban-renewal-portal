@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { FormEvent } from "react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { DeveloperLayout } from "@/components/developer/DeveloperLayout";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
+import { useSyncedState } from "@/components/ui/useSyncedState";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { Toast, useToast } from "@/components/ui/Toast";
 import { createProject } from "@/lib/data/actions";
@@ -32,16 +33,20 @@ type DeveloperProjectsViewProps = {
 
 export function DeveloperProjectsView({ projects: initialProjects, companies }: DeveloperProjectsViewProps) {
   const router = useRouter();
-  const [projects, setProjects] = useState<ProjectSummary[]>(
-    initialProjects.map((project) => ({
-      id: project.id,
-      name: project.name,
-      stage: project.progressStage,
-      totalResidents: project.totalResidents,
-      signedCount: project.signedCount,
-      signaturePercentage: project.signaturePercentage,
-    })),
+  const cards = useMemo(
+    () =>
+      initialProjects.map((project) => ({
+        id: project.id,
+        name: project.name,
+        stage: project.progressStage,
+        totalResidents: project.totalResidents,
+        signedCount: project.signedCount,
+        signaturePercentage: project.signaturePercentage,
+      })),
+    [initialProjects],
   );
+  // Follows the server's data, so signing percentages update live.
+  const [projects, setProjects] = useSyncedState<ProjectSummary[]>(cards);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const { toast, showToast } = useToast();

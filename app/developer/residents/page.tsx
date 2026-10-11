@@ -1,6 +1,7 @@
 import { DeveloperLayout } from "@/components/developer/DeveloperLayout";
 import { ResidentDirectory } from "@/components/developer/ResidentDirectory";
 import { Card } from "@/components/ui/Card";
+import { LiveRefresh } from "@/components/ui/LiveRefresh";
 import { getActiveProject, getBuildingStats, getResidentsTable } from "@/lib/data/queries";
 
 type DeveloperResidentsPageProps = {
@@ -21,6 +22,7 @@ export default async function DeveloperResidentsPage({ searchParams }: Developer
           <ResidentDirectory projectId={project.id} residents={residents} buildings={buildings} initialBuilding={building ?? "all"} />
         </div>
       </Card>
+      <LiveRefresh projectId={project.id} />
     </DeveloperLayout>
   );
 }
