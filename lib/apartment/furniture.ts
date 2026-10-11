@@ -1,3 +1,4 @@
+import { apartmentStyle, type ApartmentStyle, type FurniturePalette } from "@/lib/apartment/styles";
 import type { ApartmentOpening, ApartmentRoom } from "@/lib/mock/data";
 
 // Stylized furniture generated from a room's type and rectangle. Positions are in plan meters
@@ -18,21 +19,10 @@ export type FurnitureItem = {
 
 type Side = "front" | "back" | "left" | "right";
 
-const palette = {
-  wood: "#9c7a57",
-  darkWood: "#5c4634",
-  fabric: "#465570",
-  fabricLight: "#d9d2c3",
-  linen: "#eee9df",
-  stone: "#e7e3da",
-  cabinet: "#2e3341",
-  metal: "#9aa1ab",
-  porcelain: "#f4f3ef",
-  plant: "#4e7a58",
-  pot: "#b58d63",
-  rug: "#7a6a58",
-  steel: "#555b66",
-};
+// The generators below are written with the default style's colours; furnitureForRoom swaps each one for the
+// matching colour of the apartment's style.
+const palette: FurniturePalette = apartmentStyle("warm").furniture;
+const paletteKeyByColor = new Map(Object.entries(palette).map(([key, color]) => [color, key as keyof FurniturePalette]));
 
 function box(x: number, z: number, y: number, w: number, d: number, h: number, color: string, glass = false): FurnitureItem {
   return { shape: "box", x, z, y, w, d, h, color, glass };
@@ -246,8 +236,49 @@ function balcony(room: ApartmentRoom, blocked: Set<Side>): FurnitureItem[] {
   ];
 }
 
-const generators = { bedroom, living, kitchen, bathroom, mamad, balcony };
+function hall(room: ApartmentRoom, blocked: Set<Side>): FurnitureItem[] {
+  const { x, z, w, d } = room.layout;
+  if (Math.min(w, d) < 1.1) return [];
+  // A slim shoe cabinet and a plant along a long wall without doors.
+  const alongX = w >= d;
+  const side: Side = alongX ? (blocked.has("back") ? "front" : "back") : blocked.has("left") ? "right" : "left";
+  if (blocked.has(side)) return [];
+  if (alongX) {
+    const cz = side === "back" ? z + d - 0.18 : z + 0.18;
+    return [box(x + 0.9, cz, 0, 1.2, 0.3, 0.9, palette.wood), ...plant(x + w - 0.4, cz)];
+  }
+  const cx = side === "left" ? x + 0.18 : x + w - 0.18;
+  return [box(cx, z + 0.9, 0, 0.3, 1.2, 0.9, palette.wood), ...plant(cx, z + d - 0.4)];
+}
 
-export function furnitureForRoom(room: ApartmentRoom, openings: ApartmentOpening[]): FurnitureItem[] {
-  return generators[room.type](room, blockedSides(room, openings));
+function garden(room: ApartmentRoom, blocked: Set<Side>): FurnitureItem[] {
+  const { x, z, w, d } = room.layout;
+  const houseAtBack = blocked.has("back") || !blocked.has("front");
+  const farZ = houseAtBack ? z + 0.6 : z + d - 0.6;
+  const tableZ = houseAtBack ? z + d - 1.8 : z + 1.8;
+  const items: FurnitureItem[] = [
+    // Dining set near the house, a tree in the far corner, planters along the fence.
+    cylinder(x + w / 2, tableZ, 0, 1.2, 0.74, palette.wood),
+    box(x + w / 2 - 0.95, tableZ, 0, 0.45, 0.45, 0.45, palette.fabricLight),
+    box(x + w / 2 + 0.95, tableZ, 0, 0.45, 0.45, 0.45, palette.fabricLight),
+    box(x + w / 2, tableZ - 0.95, 0, 0.45, 0.45, 0.45, palette.fabricLight),
+    box(x + w / 2, tableZ + 0.95, 0, 0.45, 0.45, 0.45, palette.fabricLight),
+    cylinder(x + 1.2, farZ + (houseAtBack ? 0.6 : -0.6), 0, 0.25, 1.8, palette.darkWood),
+    cylinder(x + 1.2, farZ + (houseAtBack ? 0.6 : -0.6), 1.6, 2.2, 1.4, palette.plant),
+    box(x + w / 2 + 1, farZ, 0, w - 4, 0.6, 0.35, palette.pot),
+    box(x + w / 2 + 1, farZ, 0.35, w - 4.1, 0.5, 0.35, palette.plant),
+  ];
+  for (let px = x + w - 0.5; px > x + w / 2 + 1.5; px -= 1.6) items.push(...plant(px, tableZ - 1.6));
+  return items;
+}
+
+const generators = { bedroom, living, kitchen, bathroom, mamad, balcony, hall, garden };
+
+export function furnitureForRoom(room: ApartmentRoom, openings: ApartmentOpening[], style?: ApartmentStyle): FurnitureItem[] {
+  const items = generators[room.type](room, blockedSides(room, openings));
+  const colors = apartmentStyle(style).furniture;
+  return items.map((item) => {
+    const key = paletteKeyByColor.get(item.color);
+    return key ? { ...item, color: colors[key] } : item;
+  });
 }

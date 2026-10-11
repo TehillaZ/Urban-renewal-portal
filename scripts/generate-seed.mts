@@ -1,7 +1,11 @@
 // Generates supabase/seed.sql from lib/mock/data.ts, so the database starts with exactly what the mock UI shows.
 // Run: npm run db:seed:generate
 import { writeFileSync } from "node:fs";
-import {
+import { register } from "node:module";
+
+// lib/ modules import each other with the "@/..." alias; the loader resolves it (the dynamic import runs after it).
+register("./ts-alias-loader.mjs", import.meta.url);
+const {
   mockApartmentFuture,
   mockApartmentTypes,
   mockBuildings,
@@ -11,7 +15,7 @@ import {
   mockProject,
   mockResident,
   mockResidentsTable,
-} from "../lib/mock/data.ts";
+} = await import("../lib/mock/data.ts");
 
 // Fixed ids keep the seed reproducible and let the app find the demo records.
 export const SEED_IDS = {
@@ -95,14 +99,18 @@ lines.push("insert into public.residents (id, building_id, name, phone, apartmen
 lines.push(residentRows.map((row) => `  ${row}`).join(",\n") + ";");
 lines.push("");
 
-lines.push("insert into public.apartment_types (id, name, rooms, openings, sort_order) values");
-lines.push(mockApartmentTypes.map((type, index) => `  (${sql(type.id)}, ${sql(type.name)}, ${json(type.rooms)}, ${json(type.openings)}, ${index})`).join(",\n") + ";");
+lines.push("insert into public.apartment_types (id, name, rooms, openings, default_style, sort_order) values");
+lines.push(
+  mockApartmentTypes
+    .map((type, index) => `  (${sql(type.id)}, ${sql(type.name)}, ${json(type.rooms)}, ${json(type.openings)}, ${sql(type.defaultStyle)}, ${index})`)
+    .join(",\n") + ";",
+);
 lines.push("");
 
 const apt = mockApartmentFuture;
 lines.push(
-  "insert into public.apartments_future (resident_id, apartment_type_id, size_before, size_after, rooms_before, rooms_after, balcony, balcony_size, parking, mamad, model_3d_url, render_fallback_url, rooms, openings) values",
-  `  (${sql(SEED_IDS.demoResident)}, ${sql(mockApartmentTypes[0].id)}, ${apt.sizeBefore}, ${apt.sizeAfter}, ${apt.roomsBefore}, ${apt.roomsAfter}, ${apt.balcony}, ${apt.balconySize}, ${apt.parking}, ${apt.mamad}, ${sql(apt.model3dUrl)}, ${sql(apt.renderFallbackUrl)}, ${json(apt.rooms)}, ${json(apt.openings)});`,
+  "insert into public.apartments_future (resident_id, apartment_type_id, size_before, size_after, rooms_before, rooms_after, balcony, balcony_size, parking, mamad, model_3d_url, render_fallback_url, rooms, openings, style) values",
+  `  (${sql(SEED_IDS.demoResident)}, ${sql(apt.typeId)}, ${apt.sizeBefore}, ${apt.sizeAfter}, ${apt.roomsBefore}, ${apt.roomsAfter}, ${apt.balcony}, ${apt.balconySize}, ${apt.parking}, ${apt.mamad}, ${sql(apt.model3dUrl)}, ${sql(apt.renderFallbackUrl)}, ${json(apt.rooms)}, ${json(apt.openings)}, ${sql(apt.style)});`,
   "",
 );
 
@@ -114,12 +122,12 @@ lines.push(
 );
 lines.push("");
 
-lines.push("insert into public.completed_projects (id, company_id, name, category, duration, units, before_image_url, after_image_url, representative_apartment, sort_order) values");
+lines.push("insert into public.completed_projects (id, company_id, name, category, duration, units, before_image_url, after_image_url, representative_apartment, representative_type_id, sort_order) values");
 lines.push(
   mockCompletedProjects
     .map(
       (project, index) =>
-        `  (${sql(project.id)}, ${sql(SEED_IDS.company)}, ${sql(project.name)}, ${sql(project.category)}, ${sql(project.duration)}, ${project.units}, ${sql(project.beforeImageUrl)}, ${sql(project.afterImageUrl)}, ${project.representativeApartment ? json(project.representativeApartment) : "null"}, ${index})`,
+        `  (${sql(project.id)}, ${sql(SEED_IDS.company)}, ${sql(project.name)}, ${sql(project.category)}, ${sql(project.duration)}, ${project.units}, ${sql(project.beforeImageUrl)}, ${sql(project.afterImageUrl)}, ${project.representativeApartment ? json(project.representativeApartment) : "null"}, ${sql(project.representativeTypeId ?? null)}, ${index})`,
     )
     .join(",\n") + ";",
 );

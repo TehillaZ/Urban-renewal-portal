@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { FloorPlan } from "@/components/resident/FloorPlan";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
+import { APARTMENT_STYLES, DEFAULT_STYLE, type ApartmentStyle } from "@/lib/apartment/styles";
 import { layoutFacts, type ApartmentType } from "@/lib/apartment/types";
 import { loadApartmentSetup, saveApartmentFuture, type ApartmentSetup } from "@/lib/data/actions";
 import { BUCKETS, formatBytes } from "@/lib/storage/buckets";
@@ -30,6 +31,7 @@ type Fields = {
   balconySize: number;
   parking: boolean;
   mamad: boolean;
+  style: ApartmentStyle;
 };
 
 // The developer sets up a resident's future apartment: a standard type (layout) + the numbers, and optionally a
@@ -63,6 +65,7 @@ export function ApartmentSetupModal({ projectId, resident, onClose, onSaved, onE
           balconySize: apartment.balconySize,
           parking: apartment.parking,
           mamad: apartment.mamad,
+          style: apartment.style ?? DEFAULT_STYLE,
         });
       } else if (types[0]) {
         setFields({ ...prefill(types[0]), sizeBefore: 70, roomsBefore: 3, parking: true });
@@ -81,7 +84,7 @@ export function ApartmentSetupModal({ projectId, resident, onClose, onSaved, onE
 
   function chooseType(typeId: string) {
     const type = setup?.types.find((item) => item.id === typeId);
-    // A new type brings its own size, balcony and mamad; the "before" numbers and parking stay.
+    // A new type brings its own size, balcony, mamad and default style; the "before" numbers and parking stay.
     if (type) change(prefill(type));
   }
 
@@ -154,6 +157,19 @@ export function ApartmentSetupModal({ projectId, resident, onClose, onSaved, onE
                 ))}
               </select>
             </label>
+            <label className="field-label">
+              סגנון עיצוב
+              <select className="field" value={fields.style} onChange={(event) => change({ style: event.target.value as ApartmentStyle })}>
+                {APARTMENT_STYLES.map((style) => (
+                  <option key={style.value} value={style.value}>
+                    {style.label} — {style.description}
+                  </option>
+                ))}
+              </select>
+              <span className="muted" style={{ fontSize: ".8rem" }}>
+                ריצוף, צבע קירות וריהוט בתלת-ממד. ברירת המחדל לפי סוג הדירה.
+              </span>
+            </label>
             <div className="grid two-col" style={{ gap: 12 }}>
               <NumberField label="מ״ר היום" value={fields.sizeBefore} min={10} max={1000} onChange={(sizeBefore) => change({ sizeBefore })} />
               <NumberField label="חדרים היום" value={fields.roomsBefore} min={1} max={15} step={1} onChange={(roomsBefore) => change({ roomsBefore })} />
@@ -224,7 +240,7 @@ export function ApartmentSetupModal({ projectId, resident, onClose, onSaved, onE
 
 function prefill(type: ApartmentType) {
   const facts = layoutFacts(type.rooms);
-  return { typeId: type.id, sizeAfter: facts.size, balcony: facts.balconySize > 0, balconySize: facts.balconySize, mamad: facts.mamad };
+  return { typeId: type.id, sizeAfter: facts.size, balcony: facts.balconySize > 0, balconySize: facts.balconySize, mamad: facts.mamad, style: type.defaultStyle };
 }
 
 function NumberField({

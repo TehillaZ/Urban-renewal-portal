@@ -4,7 +4,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { after } from "next/server";
-import { countRooms, type ApartmentType } from "@/lib/apartment/types";
+import { DEFAULT_STYLE, isApartmentStyle, type ApartmentStyle } from "@/lib/apartment/styles";
+import { APARTMENT_TYPE_COLUMNS, countRooms, toApartmentType, type ApartmentType } from "@/lib/apartment/types";
 import { authUsersByEmail, requireAccount } from "@/lib/auth/session";
 import { ACTIVE_PROJECT_COOKIE, ADMIN_COMPANY_COOKIE } from "@/lib/data/activeProject";
 import { BUILDING_STATUSES, MAX_FLOORS, type BuildingStatus } from "@/lib/data/buildingStatus";
@@ -723,7 +724,7 @@ export async function loadApartmentSetup(residentId: string): Promise<ActionResu
 
   const supabase = await supabaseUser();
   const [{ data: types, error }, { data: row }] = await Promise.all([
-    supabase.from("apartment_types").select("id, name, rooms, openings").order("sort_order"),
+    supabase.from("apartment_types").select(APARTMENT_TYPE_COLUMNS).order("sort_order"),
     supabase.from("apartments_future").select("*").eq("resident_id", residentId).maybeSingle(),
   ]);
   if (error || !types) return { ok: false, error: "טעינת סוגי הדירות נכשלה" };
@@ -743,9 +744,10 @@ export async function loadApartmentSetup(residentId: string): Promise<ActionResu
         renderFallbackUrl: row.render_fallback_url,
         rooms: row.rooms,
         openings: row.openings,
+        style: isApartmentStyle(row.style) ? row.style : DEFAULT_STYLE,
       }
     : null;
-  return { ok: true, types: types as ApartmentType[], apartment };
+  return { ok: true, types: types.map(toApartmentType), apartment };
 }
 
 export type ApartmentInput = {
@@ -757,6 +759,8 @@ export type ApartmentInput = {
   balconySize: number;
   parking: boolean;
   mamad: boolean;
+  /** Interior design style of the 3D apartment. */
+  style: ApartmentStyle;
   /** Storage paths of files the browser just uploaded (lib/storage/upload.ts); omitted = keep the current file. */
   renderPath?: string;
   modelPath?: string;
@@ -772,7 +776,8 @@ function validApartmentInput(input: ApartmentInput) {
     between(input.sizeAfter, 10, 1000) &&
     Number.isInteger(input.roomsBefore) &&
     between(input.roomsBefore, 1, 15) &&
-    between(input.balcony ? input.balconySize : 0, 0, 200)
+    between(input.balcony ? input.balconySize : 0, 0, 200) &&
+    isApartmentStyle(input.style)
   );
 }
 
@@ -816,6 +821,7 @@ export async function saveApartmentFuture(residentId: string, input: ApartmentIn
       mamad: input.mamad,
       rooms,
       openings: type.openings,
+      style: input.style,
       render_fallback_url: input.renderPath ? publicUrl("images", input.renderPath) : (current?.render_fallback_url ?? DEFAULT_RENDER),
       model_3d_url: input.removeModel ? null : input.modelPath ? publicUrl("models-3d", input.modelPath) : (current?.model_3d_url ?? null),
     },
@@ -1127,10 +1133,13 @@ export async function saveCompletedProject(companyId: string, id: string | null,
   const images = supabase.storage.from("images");
   let representative: { apartment: ApartmentModel; typeId: string } | null = null;
   if (input.typeId) {
-    const { data: type } = await supabase.from("apartment_types").select("id, rooms, openings").eq("id", input.typeId).maybeSingle();
+    const { data: type } = await supabase.from("apartment_types").select("id, rooms, openings, default_style").eq("id", input.typeId).maybeSingle();
     if (!type) return { ok: false, error: "סוג הדירה לא נמצא" };
     // The layout is copied, like a resident's apartment: later changes to the type library don't alter it.
-    representative = { typeId: type.id, apartment: { rooms: type.rooms, openings: type.openings, model3dUrl: null, renderFallbackUrl: DEFAULT_RENDER } };
+    representative = {
+      typeId: type.id,
+      apartment: { rooms: type.rooms, openings: type.openings, style: type.default_style, model3dUrl: null, renderFallbackUrl: DEFAULT_RENDER },
+    };
   }
 
   const fields = {

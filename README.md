@@ -123,6 +123,12 @@ first unsigned resident with no email. One role at a time per email: log out and
 
 ## 3D models
 
+The standard apartment types (`lib/apartment/layouts.ts`) are four different plans: 3 rooms around a corridor, a 4-room
+L-shape, a 5-room penthouse with a roof terrace and a garden apartment. Each apartment also has a design style
+(`lib/apartment/styles.ts`: warm / modern / scandi / classic — floors, walls and furniture colours), chosen by the
+developer per apartment; each type has a default. To change a type, edit `layouts.ts` and write a migration with the
+new plan (existing apartments keep the copy they were saved with).
+
 A resident's future apartment can have a GLB model (developer → residents → ··· → דירה עתידית); without one, the 3D view
 and tour are built from the apartment plan. While a model downloads, the viewer shows the render image with the progress.
 

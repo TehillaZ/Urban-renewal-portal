@@ -7,11 +7,13 @@ import { ApartmentViewer } from "@/components/resident/ApartmentViewer";
 import { FloorPlan } from "@/components/resident/FloorPlan";
 import { RoomInfoPanel } from "@/components/resident/RoomInfoPanel";
 import { buildWallPieces, roomFacts } from "@/lib/apartment/plan";
+import type { ApartmentStyle } from "@/lib/apartment/styles";
 import type { ApartmentOpening, ApartmentRoom } from "@/lib/mock/data";
 
 type ApartmentTourProps = {
   rooms: ApartmentRoom[];
   openings: ApartmentOpening[];
+  style?: ApartmentStyle;
   modelUrl: string | null;
   fallbackImageUrl: string;
   summary: string;
@@ -27,6 +29,7 @@ type ApartmentTourProps = {
 export function ApartmentTour({
   rooms,
   openings,
+  style,
   modelUrl,
   fallbackImageUrl,
   summary,
@@ -105,6 +108,7 @@ export function ApartmentTour({
           fallbackImageUrl={fallbackImageUrl}
           rooms={rooms}
           openings={openings}
+          style={style}
           selectedRoomId={selectedRoomId}
           onSelectRoom={goToRoom}
           focus={focus}

@@ -25,7 +25,8 @@ import {
   type ResidentRow,
   type TimelineStep,
 } from "@/lib/mock/data";
-import type { ApartmentType } from "@/lib/apartment/types";
+import { isApartmentStyle } from "@/lib/apartment/styles";
+import { APARTMENT_TYPE_COLUMNS, toApartmentType, type ApartmentType } from "@/lib/apartment/types";
 import { canPickRole } from "@/lib/auth/multiRole";
 import { authUsersByEmail, getAccount, requireAccount } from "@/lib/auth/session";
 import { supabaseUser } from "@/lib/supabase/server";
@@ -174,6 +175,7 @@ export async function findApartmentFuture(residentId: string): Promise<Apartment
     renderFallbackUrl: data.render_fallback_url,
     rooms: data.rooms,
     openings: data.openings,
+    style: isApartmentStyle(data.style) ? data.style : undefined,
   };
 }
 
@@ -246,9 +248,9 @@ export async function getCompletedProjects(companyId?: string): Promise<Complete
 export async function getApartmentTypes(): Promise<ApartmentType[]> {
   if (dataSource === "mock") return mockApartmentTypes;
 
-  const { data, error } = await (await supabaseUser()).from("apartment_types").select("id, name, rooms, openings").order("sort_order");
+  const { data, error } = await (await supabaseUser()).from("apartment_types").select(APARTMENT_TYPE_COLUMNS).order("sort_order");
   if (error || !data) fail("apartment types", error);
-  return data as ApartmentType[];
+  return data.map(toApartmentType);
 }
 
 /** Companies the user can see (RLS: an admin sees all) — the company picker when an admin creates a project. */

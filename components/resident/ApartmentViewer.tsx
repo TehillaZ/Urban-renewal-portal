@@ -8,6 +8,7 @@ import { Component, Suspense, useEffect, useMemo, useRef, useState } from "react
 import { Color, type Group, type Mesh, type MeshStandardMaterial, Vector3 } from "three";
 import { Button } from "@/components/ui/Button";
 import { furnitureForRoom, type FurnitureItem } from "@/lib/apartment/furniture";
+import { apartmentStyle, type ApartmentStyle } from "@/lib/apartment/styles";
 import {
   buildWallPieces,
   overviewCamera,
@@ -30,6 +31,8 @@ type ApartmentViewerProps = {
   fallbackImageUrl: string;
   rooms: ApartmentRoom[];
   openings: ApartmentOpening[];
+  /** Interior design style: floors, walls and furniture colours (lib/apartment/styles.ts). */
+  style?: ApartmentStyle;
   selectedRoomId: string | null;
   onSelectRoom: (id: string | null) => void;
   /** Tour only: room the camera should frame (null = whole apartment). `nonce` re-triggers the same room. */
@@ -84,6 +87,7 @@ export function ApartmentViewer({
   fallbackImageUrl,
   rooms,
   openings,
+  style,
   selectedRoomId,
   onSelectRoom,
   focus,
@@ -131,6 +135,7 @@ export function ApartmentViewer({
                 bounds={bounds}
                 rooms={rooms}
                 openings={openings}
+                style={style}
                 selectedRoomId={selectedRoomId}
                 onSelectRoom={onSelectRoom}
               />
@@ -228,11 +233,6 @@ function fitToAspect(view: CameraView, aspect: number): CameraView {
 
 // ---------- Scene ----------
 
-const floorColors: Record<ViewerMode, Record<ApartmentRoom["type"], string>> = {
-  // Overview keeps the original dark plan look; the tour uses real-looking materials.
-  overview: { living: "#2c3042", kitchen: "#2c3042", bedroom: "#2c3042", bathroom: "#2c3042", mamad: "#2c3042", balcony: "#2b3a35" },
-  tour: { living: "#a98a69", kitchen: "#d3cdc2", bedroom: "#a98a69", bathroom: "#d9d6cf", mamad: "#a98a69", balcony: "#7d6a57" },
-};
 
 const GOLD = new Color("#c9a962");
 
@@ -241,6 +241,7 @@ function ApartmentScene({
   bounds,
   rooms,
   openings,
+  style,
   selectedRoomId,
   onSelectRoom,
 }: {
@@ -248,12 +249,15 @@ function ApartmentScene({
   bounds: PlanBounds;
   rooms: ApartmentRoom[];
   openings: ApartmentOpening[];
+  style?: ApartmentStyle;
   selectedRoomId: string | null;
   onSelectRoom: (id: string | null) => void;
 }) {
   const [hoveredRoomId, setHoveredRoomId] = useState<string | null>(null);
   const pieces = useMemo(() => buildWallPieces(rooms, openings), [rooms, openings]);
-  const furniture = useMemo(() => rooms.map((room) => ({ roomId: room.id, items: furnitureForRoom(room, openings) })), [rooms, openings]);
+  const furniture = useMemo(() => rooms.map((room) => ({ roomId: room.id, items: furnitureForRoom(room, openings, style) })), [rooms, openings, style]);
+  // Both views show the style's real materials, so each apartment looks like its own home.
+  const { floors, wall } = apartmentStyle(style);
   const height = WALL_HEIGHT[mode];
   const isTour = mode === "tour";
 
@@ -282,7 +286,7 @@ function ApartmentScene({
             <RoomFloor
               position={[wx, -0.03, wz]}
               size={[room.layout.w, room.layout.d]}
-              baseColor={isHovered && !isTour ? "#4a5470" : floorColors[mode][room.type]}
+              baseColor={isHovered && !isTour ? "#4a5470" : floors[room.type]}
               selected={isSelected}
               tint={isTour}
               onClick={(event) => {
@@ -302,18 +306,21 @@ function ApartmentScene({
               }}
             />
 
-            <Html position={[wx, height + 0.45, wz]} center distanceFactor={isTour ? 7 : 16} zIndexRange={[100, 10]} style={{ pointerEvents: "none" }}>
-              <div className={`room-label ${isSelected ? "selected" : ""} ${isTour && selectedRoomId && !isSelected ? "dimmed" : ""}`}>
-                {room.name}
-                {isSelected ? <span> · {room.size} מ״ר</span> : null}
-              </div>
-            </Html>
+            {/* A corridor's label would crowd its neighbours' in the overview; it still shows when selected. */}
+            {room.type !== "hall" || isTour || isSelected ? (
+              <Html position={[wx, height + 0.45, wz]} center distanceFactor={isTour ? 7 : 16} zIndexRange={[100, 10]} style={{ pointerEvents: "none" }}>
+                <div className={`room-label ${isSelected ? "selected" : ""} ${isTour && selectedRoomId && !isSelected ? "dimmed" : ""}`}>
+                  {room.name}
+                  {isSelected ? <span> · {room.size} מ״ר</span> : null}
+                </div>
+              </Html>
+            ) : null}
           </group>
         );
       })}
 
       {pieces.map((piece) => (
-        <WallPieceMesh key={piece.id} piece={piece} bounds={bounds} rooms={rooms} height={height} fade={isTour} showDoors={isTour} />
+        <WallPieceMesh key={piece.id} piece={piece} bounds={bounds} rooms={rooms} height={height} fade={isTour} showDoors={isTour} wallColor={wall} />
       ))}
 
       {furniture.map(({ roomId, items }) => (
@@ -368,7 +375,6 @@ function RoomFloor({
 
 type Block = { y0: number; y1: number; kind: "wall" | "glass" | "rail" };
 
-const WALL_COLOR = "#ece7dc";
 const GLASS_COLOR = "#a9c8d8";
 
 /** Vertical make-up of a wall piece: solid, window (sill + glass + lintel), door gap with lintel, etc. */
@@ -402,6 +408,7 @@ function WallPieceMesh({
   height,
   fade,
   showDoors,
+  wallColor,
 }: {
   piece: WallPiece;
   bounds: PlanBounds;
@@ -409,6 +416,7 @@ function WallPieceMesh({
   height: number;
   fade: boolean;
   showDoors: boolean;
+  wallColor: string;
 }) {
   const groupRef = useRef<Group>(null);
   const thickness = piece.kind === "railing" ? 0.05 : piece.exterior ? 0.22 : 0.12;
@@ -431,7 +439,7 @@ function WallPieceMesh({
           <mesh key={index} position={[0, block.y0 + blockHeight / 2, 0]} castShadow={block.kind === "wall" && fade} receiveShadow>
             <boxGeometry args={size} />
             <meshStandardMaterial
-              color={block.kind === "glass" ? GLASS_COLOR : block.kind === "rail" ? "#8d939c" : WALL_COLOR}
+              color={block.kind === "glass" ? GLASS_COLOR : block.kind === "rail" ? "#8d939c" : wallColor}
               transparent
               opacity={block.kind === "glass" ? 0.28 : 1}
               roughness={block.kind === "glass" ? 0.1 : 0.9}

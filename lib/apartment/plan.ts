@@ -149,6 +149,8 @@ export const roomTypeLabels: Record<RoomType, string> = {
   bathroom: "חדר רחצה",
   mamad: "מרחב מוגן דירתי",
   balcony: "מרפסת שמש",
+  hall: "מסדרון / מבואה",
+  garden: "גינה פרטית",
 };
 
 const connectionLabels: Partial<Record<WallKind, string>> = {

@@ -1,3 +1,6 @@
+import { APARTMENT_LAYOUTS, type ApartmentLayout } from "@/lib/apartment/layouts";
+import type { ApartmentStyle } from "@/lib/apartment/styles";
+
 export type Resident = {
   id: string;
   name: string;
@@ -77,53 +80,29 @@ export const mockResidentSigned: Resident = {
   projectId: "mock-project-1",
 };
 
+const demoLayout = APARTMENT_LAYOUTS[1];
+
 export const mockApartmentFuture = {
   residentId: "mock-resident-1",
   sizeBefore: 80,
-  sizeAfter: 95,
+  sizeAfter: 93,
   roomsBefore: 3,
   roomsAfter: 4,
   balcony: true,
-  balconySize: 12,
+  balconySize: 9,
   parking: true,
   mamad: true,
   // No GLB yet — the viewer builds the apartment from `rooms` + `openings`. Set a URL to load a real model.
   model3dUrl: null as string | null,
   renderFallbackUrl: "/mock/apartment-render.svg",
-  // Single source of truth for the 2D plan and the 3D model.
-  // layout: floor-plan rectangle in meters (x = width, z = depth); size = w × d.
-  rooms: [
-    { id: "living", type: "living", name: "סלון", size: 28, layout: { x: 0, z: 0, w: 7, d: 4 } },
-    { id: "kitchen", type: "kitchen", name: "מטבח", size: 14, layout: { x: 7, z: 0, w: 3.5, d: 4 } },
-    { id: "master", type: "bedroom", name: "חדר שינה ראשי", size: 16, layout: { x: 0, z: 4, w: 4, d: 4 } },
-    { id: "bath", type: "bathroom", name: "חדר רחצה", size: 6, layout: { x: 4, z: 4, w: 1.5, d: 4 } },
-    { id: "bedroom", type: "bedroom", name: "חדר שינה", size: 12, layout: { x: 5.5, z: 4, w: 3, d: 4 } },
-    { id: "mamad", type: "mamad", name: "ממ״ד", size: 8, layout: { x: 8.5, z: 4, w: 2, d: 4 } },
-    { id: "balcony", type: "balcony", name: "מרפסת", size: 12, layout: { x: 0, z: -3, w: 4, d: 3 }, outdoor: true },
-  ] satisfies ApartmentRoom[],
-  // Doors and windows sit on room edges: `line` is the wall's z (horizontal wall) or x (vertical wall),
-  // `center`/`width` are measured along that wall, in meters.
-  openings: [
-    { type: "entrance", orientation: "vertical", line: 0, center: 3.1, width: 1 },
-    { type: "slider", orientation: "horizontal", line: 0, center: 2, width: 2.2 },
-    { type: "opening", orientation: "vertical", line: 7, center: 2, width: 2.6 },
-    { type: "door", orientation: "horizontal", line: 4, center: 3.3, width: 0.9 },
-    { type: "door", orientation: "horizontal", line: 4, center: 4.75, width: 0.8 },
-    { type: "door", orientation: "horizontal", line: 4, center: 6.25, width: 0.9 },
-    { type: "door", orientation: "horizontal", line: 4, center: 9.5, width: 0.8 },
-    { type: "window", orientation: "horizontal", line: 0, center: 5.5, width: 1.8 },
-    { type: "window", orientation: "horizontal", line: 0, center: 8.75, width: 1.4 },
-    { type: "window", orientation: "vertical", line: 0, center: 1.2, width: 1.2 },
-    { type: "window", orientation: "vertical", line: 10.5, center: 2, width: 1.2 },
-    { type: "window", orientation: "vertical", line: 0, center: 6, width: 1.2 },
-    { type: "window", orientation: "horizontal", line: 8, center: 2, width: 1.8 },
-    { type: "window", orientation: "horizontal", line: 8, center: 4.75, width: 0.6 },
-    { type: "window", orientation: "horizontal", line: 8, center: 7, width: 1.4 },
-    { type: "window", orientation: "horizontal", line: 8, center: 9.5, width: 0.9 },
-  ] satisfies ApartmentOpening[],
+  // The plan comes from a standard apartment type (lib/apartment/layouts.ts): the 2D plan and the 3D model use it.
+  typeId: demoLayout.id,
+  style: demoLayout.defaultStyle,
+  rooms: demoLayout.rooms,
+  openings: demoLayout.openings,
 };
 
-export type RoomType = "living" | "kitchen" | "bedroom" | "bathroom" | "mamad" | "balcony";
+export type RoomType = "living" | "kitchen" | "bedroom" | "bathroom" | "mamad" | "balcony" | "hall" | "garden";
 
 export type ApartmentRoom = {
   id: string;
@@ -242,6 +221,8 @@ export const mockResidentsTable: ResidentRow[] = (
 export type ApartmentModel = {
   rooms: ApartmentRoom[];
   openings: ApartmentOpening[];
+  /** Interior design style (lib/apartment/styles.ts); missing = the default. */
+  style?: ApartmentStyle;
   model3dUrl: string | null;
   renderFallbackUrl: string;
 };
@@ -263,6 +244,7 @@ export type CompletedProject = {
   representativeTypeId?: string | null;
 };
 
+// Photos: free stock photos from Unsplash (public/showcase/CREDITS.md) — generic, not the actual projects.
 export const mockCompletedProjects: CompletedProject[] = [
   {
     id: "cp1",
@@ -270,39 +252,10 @@ export const mockCompletedProjects: CompletedProject[] = [
     category: "מגורים",
     duration: "36 חודשים",
     units: 120,
-    beforeImageUrl: "/mock/before-dekel.svg",
-    afterImageUrl: "/mock/after-dekel.svg",
-    representativeApartment: {
-      model3dUrl: null,
-      renderFallbackUrl: "/mock/apartment-render.svg",
-      rooms: [
-        { id: "living", type: "living", name: "סלון ופינת אוכל", size: 35, layout: { x: 0, z: 0, w: 7, d: 5 } },
-        { id: "kitchen", type: "kitchen", name: "מטבח", size: 20, layout: { x: 7, z: 0, w: 4, d: 5 } },
-        { id: "master", type: "bedroom", name: "חדר שינה ראשי", size: 16, layout: { x: 0, z: 5, w: 4, d: 4 } },
-        { id: "bath", type: "bathroom", name: "חדר רחצה", size: 8, layout: { x: 4, z: 5, w: 2, d: 4 } },
-        { id: "bedroom", type: "bedroom", name: "חדר שינה", size: 12, layout: { x: 6, z: 5, w: 3, d: 4 } },
-        { id: "mamad", type: "mamad", name: "ממ״ד", size: 8, layout: { x: 9, z: 5, w: 2, d: 4 } },
-        { id: "balcony", type: "balcony", name: "מרפסת", size: 15, layout: { x: 0, z: -3, w: 5, d: 3 }, outdoor: true },
-      ],
-      openings: [
-        { type: "entrance", orientation: "vertical", line: 0, center: 3.8, width: 1 },
-        { type: "slider", orientation: "horizontal", line: 0, center: 2.5, width: 2.4 },
-        { type: "opening", orientation: "vertical", line: 7, center: 2.4, width: 3 },
-        { type: "door", orientation: "horizontal", line: 5, center: 3.3, width: 0.9 },
-        { type: "door", orientation: "horizontal", line: 5, center: 5, width: 0.8 },
-        { type: "door", orientation: "horizontal", line: 5, center: 6.5, width: 0.9 },
-        { type: "door", orientation: "horizontal", line: 5, center: 10, width: 0.8 },
-        { type: "window", orientation: "vertical", line: 0, center: 1.5, width: 1.2 },
-        { type: "window", orientation: "horizontal", line: 0, center: 6, width: 1.4 },
-        { type: "window", orientation: "horizontal", line: 0, center: 9, width: 1.6 },
-        { type: "window", orientation: "vertical", line: 11, center: 2.5, width: 1.2 },
-        { type: "window", orientation: "vertical", line: 0, center: 7, width: 1.2 },
-        { type: "window", orientation: "horizontal", line: 9, center: 2, width: 1.6 },
-        { type: "window", orientation: "horizontal", line: 9, center: 5, width: 0.6 },
-        { type: "window", orientation: "horizontal", line: 9, center: 7.5, width: 1.4 },
-        { type: "window", orientation: "horizontal", line: 9, center: 10, width: 0.9 },
-      ],
-    },
+    beforeImageUrl: "/showcase/rimon-before.jpg",
+    afterImageUrl: "/showcase/rimon-after.jpg",
+    representativeApartment: representative(APARTMENT_LAYOUTS[3]),
+    representativeTypeId: APARTMENT_LAYOUTS[3].id,
   },
   {
     id: "cp2",
@@ -310,38 +263,10 @@ export const mockCompletedProjects: CompletedProject[] = [
     category: "מגורים",
     duration: "42 חודשים",
     units: 200,
-    beforeImageUrl: "/mock/before-dekel.svg",
-    afterImageUrl: "/mock/after-dekel.svg",
-    representativeApartment: {
-      model3dUrl: null,
-      renderFallbackUrl: "/mock/apartment-render.svg",
-      rooms: [
-        { id: "living", type: "living", name: "סלון", size: 26, layout: { x: 0, z: 0, w: 6.5, d: 4 } },
-        { id: "kitchen", type: "kitchen", name: "מטבח", size: 12, layout: { x: 6.5, z: 0, w: 3, d: 4 } },
-        { id: "master", type: "bedroom", name: "חדר שינה ראשי", size: 16, layout: { x: 0, z: 4, w: 4, d: 4 } },
-        { id: "bath", type: "bathroom", name: "חדר רחצה", size: 6, layout: { x: 4, z: 4, w: 1.5, d: 4 } },
-        { id: "mamad", type: "mamad", name: "ממ״ד", size: 10, layout: { x: 5.5, z: 4, w: 2.5, d: 4 } },
-        { id: "bath2", type: "bathroom", name: "חדר רחצה נוסף", size: 6, layout: { x: 8, z: 4, w: 1.5, d: 4 } },
-        { id: "balcony", type: "balcony", name: "מרפסת", size: 13, layout: { x: 0, z: -2, w: 6.5, d: 2 }, outdoor: true },
-      ],
-      openings: [
-        { type: "entrance", orientation: "vertical", line: 0, center: 2.6, width: 1 },
-        { type: "slider", orientation: "horizontal", line: 0, center: 3.25, width: 2.6 },
-        { type: "opening", orientation: "vertical", line: 6.5, center: 2, width: 2.4 },
-        { type: "door", orientation: "horizontal", line: 4, center: 3, width: 0.9 },
-        { type: "door", orientation: "horizontal", line: 4, center: 4.75, width: 0.8 },
-        { type: "door", orientation: "horizontal", line: 4, center: 6, width: 0.8 },
-        { type: "door", orientation: "horizontal", line: 4, center: 8.75, width: 0.7 },
-        { type: "window", orientation: "vertical", line: 0, center: 1, width: 0.9 },
-        { type: "window", orientation: "horizontal", line: 0, center: 8, width: 1.4 },
-        { type: "window", orientation: "vertical", line: 9.5, center: 2, width: 1.2 },
-        { type: "window", orientation: "vertical", line: 0, center: 6, width: 1.2 },
-        { type: "window", orientation: "horizontal", line: 8, center: 2, width: 1.6 },
-        { type: "window", orientation: "horizontal", line: 8, center: 4.75, width: 0.6 },
-        { type: "window", orientation: "horizontal", line: 8, center: 6.75, width: 0.9 },
-        { type: "window", orientation: "horizontal", line: 8, center: 8.75, width: 0.5 },
-      ],
-    },
+    beforeImageUrl: "/showcase/hayam-before.jpg",
+    afterImageUrl: "/showcase/hayam-after.jpg",
+    representativeApartment: representative(APARTMENT_LAYOUTS[2]),
+    representativeTypeId: APARTMENT_LAYOUTS[2].id,
   },
   {
     // Commercial project: no representative apartment.
@@ -350,10 +275,15 @@ export const mockCompletedProjects: CompletedProject[] = [
     category: "מסחרי",
     duration: "28 חודשים",
     units: 45,
-    beforeImageUrl: "/mock/before-dekel.svg",
-    afterImageUrl: "/mock/after-dekel.svg",
+    beforeImageUrl: "/showcase/yehuda-before.jpg",
+    afterImageUrl: "/showcase/yehuda-after.jpg",
   },
 ];
+
+/** A completed project's example apartment: a copy of a standard type in its default style. */
+function representative(layout: ApartmentLayout): ApartmentModel {
+  return { rooms: layout.rooms, openings: layout.openings, style: layout.defaultStyle, model3dUrl: null, renderFallbackUrl: "/mock/apartment-render.svg" };
+}
 
 export const mockDeveloperStats = {
   totalResidents: 50,
@@ -370,13 +300,5 @@ export const mockCompanies = [
   { name: "מגדלי המרכז", projects: 3, residents: 430, signatureRate: 81 },
 ];
 
-// The standard apartment types (apartment_types), made from the layouts above. Fixed ids so the seed can link the demo apartment.
-export const mockApartmentTypes = [
-  { id: "00000000-0000-4000-8000-000000000401", name: "4 חדרים — טיפוס A", ...pickLayout(mockApartmentFuture) },
-  { id: "00000000-0000-4000-8000-000000000402", name: "4 חדרים מרווחת — טיפוס B", ...pickLayout(mockCompletedProjects[0].representativeApartment!) },
-  { id: "00000000-0000-4000-8000-000000000403", name: "3 חדרים — טיפוס C", ...pickLayout(mockCompletedProjects[1].representativeApartment!) },
-];
-
-function pickLayout({ rooms, openings }: { rooms: ApartmentRoom[]; openings: ApartmentOpening[] }) {
-  return { rooms, openings };
-}
+// The standard apartment types (apartment_types) — the layouts in lib/apartment/layouts.ts.
+export const mockApartmentTypes = APARTMENT_LAYOUTS.map(({ id, name, rooms, openings, defaultStyle }) => ({ id, name, rooms, openings, defaultStyle }));

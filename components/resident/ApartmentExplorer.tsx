@@ -63,6 +63,7 @@ export function ApartmentExplorer({ apartment, isTourOpen, onOpenTour, onCloseTo
                 fallbackImageUrl={apartment.renderFallbackUrl}
                 rooms={apartment.rooms}
                 openings={apartment.openings}
+                style={apartment.style}
                 selectedRoomId={selectedRoomId}
                 onSelectRoom={setSelectedRoomId}
               />
@@ -108,6 +109,7 @@ export function ApartmentExplorer({ apartment, isTourOpen, onOpenTour, onCloseTo
             key="tour"
             rooms={apartment.rooms}
             openings={apartment.openings}
+            style={apartment.style}
             modelUrl={apartment.model3dUrl}
             fallbackImageUrl={apartment.renderFallbackUrl}
             summary={summary}
