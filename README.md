@@ -95,6 +95,10 @@ EMAIL_FROM="Renewal <login@your-domain.com>"   # optional; default onboarding@re
   The link needs Supabase → Authentication → **URL Configuration** → Redirect URLs `http://localhost:3000/**`
   (and your Vercel URL).
 
+**No-code demo login** (for presentations): emails in `DEMO_LOGIN_EMAILS` pick a role (resident / developer / admin) and
+enter without a code — only until `DEMO_LOGIN_UNTIL` (ISO date-time, e.g. `2026-10-12T23:59:00+03:00`); without a valid
+date it's off. Anyone who types the email gets in, so set it in Vercel just for the presentation (`lib/auth/demoLogin.ts`).
+
 **Personal login links** (no email needed): developer → residents → ··· → "קישור כניסה (וואטסאפ)", or admin → צוות והרשאות →
 same item for staff. The link is sent by WhatsApp/SMS; opening it shows a "כניסה לפורטל" button (so link previews don't use
 it up) and one click logs the person in. A link works once, expires after 7 days, and a new link cancels the previous one;

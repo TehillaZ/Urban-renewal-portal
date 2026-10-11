@@ -2,6 +2,7 @@
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { isDemoLogin } from "@/lib/auth/demoLogin";
 import { consumeLoginLink } from "@/lib/auth/loginLinks";
 import { canPickRole } from "@/lib/auth/multiRole";
 import { roleHome, type Role } from "@/lib/auth/roles";
@@ -107,7 +108,8 @@ async function claimLoginEmailSend(email: string): Promise<string | null> {
 
 // devCode is only ever set in local development, when the email could not be sent.
 // canPickRole tells the login screen to show the role picker (MULTI_ROLE_EMAILS).
-type LoginCodeResult = ActionResult<{ devCode?: string; canPickRole?: boolean }>;
+// demo: a no-code demo email (lib/auth/demoLogin.ts) — nothing is sent; the screen asks only for the role.
+type LoginCodeResult = ActionResult<{ devCode?: string; canPickRole?: boolean; demo?: boolean }>;
 
 /** Step 1: email a one-time login code (and link) — only to emails a developer/admin registered, within the limits above. */
 export async function requestLoginCode(rawEmail: string): Promise<LoginCodeResult> {
@@ -116,6 +118,7 @@ export async function requestLoginCode(rawEmail: string): Promise<LoginCodeResul
   const registration = await registrationStatus(email);
   if (registration === "no") return { ok: false, error: "המייל לא רשום במערכת. פנו לחברה היזמית כדי שיוסיפו אתכם." };
   if (registration === "disabled") return { ok: false, error: "החשבון של החברה שלכם מושבת. פנו למנהל המערכת." };
+  if (isDemoLogin(email)) return { ok: true, canPickRole: true, demo: true };
   const limitError = await claimLoginEmailSend(email);
   if (limitError) return { ok: false, error: limitError };
 
@@ -204,6 +207,28 @@ export async function enterWithLoginLink(token: string): Promise<ActionResult<{ 
   if (!role) {
     await supabase.auth.signOut();
     return { ok: false, error: "החשבון הזה לא פעיל. פנו לחברה היזמית." };
+  }
+  return { ok: true, home: roleHome[role] };
+}
+
+/** Demo email (while DEMO_LOGIN_UNTIL hasn't passed): enters as the picked role without a code. */
+export async function demoLogin(rawEmail: string, pickedRole: Role): Promise<ActionResult<{ home: string }>> {
+  const email = rawEmail.trim().toLowerCase();
+  if (dataSource !== "supabase" || !isDemoLogin(email) || !Object.hasOwn(roleHome, pickedRole)) {
+    return { ok: false, error: "כניסת ההדגמה לא פעילה" };
+  }
+  if (!(await assignPickedRole(email, pickedRole))) return { ok: false, error: "לא ניתן להיכנס בתפקיד הזה כרגע" };
+
+  const { data: link, error: linkError } = await supabaseAdmin().auth.admin.generateLink({ type: "magiclink", email });
+  if (linkError || !link) return { ok: false, error: "הכניסה נכשלה. נסו שוב." };
+  const supabase = await supabaseUser();
+  const { data, error } = await supabase.auth.verifyOtp({ token_hash: link.properties.hashed_token, type: "email" });
+  if (error || !data.user) return { ok: false, error: "הכניסה נכשלה. נסו שוב." };
+
+  const role = await linkAccount(data.user.id, email);
+  if (!role) {
+    await supabase.auth.signOut();
+    return { ok: false, error: "לא ניתן להיכנס בתפקיד הזה כרגע" };
   }
   return { ok: true, home: roleHome[role] };
 }

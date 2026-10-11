@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { APP_NAME, BrandMark } from "@/components/ui/BrandMark";
 import { Card } from "@/components/ui/Card";
 import { OtpInput } from "@/components/ui/OtpInput";
-import { requestLoginCode, verifyLoginCode } from "@/lib/auth/actions";
+import { demoLogin, requestLoginCode, verifyLoginCode } from "@/lib/auth/actions";
 import type { Role } from "@/lib/auth/roles";
 
 // Must match Supabase → Authentication → Sign In / Providers → Email → "Email OTP Length".
@@ -24,6 +24,8 @@ export function EmailLogin({ initialError = "" }: { initialError?: string }) {
   // Emails in MULTI_ROLE_EMAILS pick the role they enter as.
   const [canPickRole, setCanPickRole] = useState(false);
   const [role, setRole] = useState<Role>("resident");
+  // A no-code demo email (DEMO_LOGIN_EMAILS, until DEMO_LOGIN_UNTIL): no code is sent — pick a role and enter.
+  const [isDemo, setIsDemo] = useState(false);
 
   async function handleSendCode(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -39,6 +41,7 @@ export function EmailLogin({ initialError = "" }: { initialError?: string }) {
     setCode("");
     setDevCode(result.devCode ?? "");
     setCanPickRole(Boolean(result.canPickRole));
+    setIsDemo(Boolean(result.demo));
     setStep("code");
   }
 
@@ -46,7 +49,7 @@ export function EmailLogin({ initialError = "" }: { initialError?: string }) {
     event.preventDefault();
     setError("");
     setIsLoading(true);
-    const result = await verifyLoginCode(email, code, canPickRole ? role : undefined);
+    const result = isDemo ? await demoLogin(email, role) : await verifyLoginCode(email, code, canPickRole ? role : undefined);
 
     if (!result.ok) {
       setIsLoading(false);
@@ -67,7 +70,11 @@ export function EmailLogin({ initialError = "" }: { initialError?: string }) {
               ברוכים הבאים לפורטל פינוי-בינוי
             </h1>
             <p className="muted" style={{ margin: 0 }}>
-              {step === "email" ? "הזינו את כתובת המייל ונשלח אליכם קוד כניסה." : `שלחנו קוד בן ${CODE_LENGTH} ספרות ל-${email}`}
+              {step === "email"
+                ? "הזינו את כתובת המייל ונשלח אליכם קוד כניסה."
+                : isDemo
+                  ? "כניסת הדגמה — בחרו תפקיד ולחצו היכנס."
+                  : `שלחנו קוד בן ${CODE_LENGTH} ספרות ל-${email}`}
             </p>
           </div>
 
@@ -87,6 +94,17 @@ export function EmailLogin({ initialError = "" }: { initialError?: string }) {
                 required
               />
             </label>
+          ) : isDemo ? (
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => {
+                setStep("email");
+                setError("");
+              }}
+            >
+              שינוי מייל
+            </button>
           ) : (
             <div style={{ display: "grid", gap: 10 }}>
               <span className="field-label">קוד אימות</span>
@@ -139,7 +157,7 @@ export function EmailLogin({ initialError = "" }: { initialError?: string }) {
             </p>
           ) : null}
 
-          <Button type="submit" disabled={isLoading || (step === "email" ? !email.trim() : code.length < CODE_LENGTH)}>
+          <Button type="submit" disabled={isLoading || (step === "email" ? !email.trim() : !isDemo && code.length < CODE_LENGTH)}>
             {isLoading ? <span className="button-spinner" aria-label="טוען" /> : step === "email" ? "שלח קוד" : "היכנס"}
           </Button>
 
