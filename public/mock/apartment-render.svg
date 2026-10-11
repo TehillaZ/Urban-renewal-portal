@@ -31,5 +31,5 @@
     <path d="M687 502 821 419l78 34-133 86z" fill="#0a0a0f" stroke="#424457" stroke-width="4"/>
   </g>
   <text x="600" y="106" text-anchor="middle" fill="#f5f5f0" font-family="Heebo, Arial, sans-serif" font-size="44" font-weight="700">הדירה העתידית</text>
-  <text x="600" y="154" text-anchor="middle" fill="#c9a962" font-family="Heebo, Arial, sans-serif" font-size="24" font-weight="600">Mock render fallback</text>
+  <text x="600" y="154" text-anchor="middle" fill="#c9a962" font-family="Heebo, Arial, sans-serif" font-size="24" font-weight="600">הדמיית תכנון · לצפייה בתלת-ממד לחצו על הדירה</text>
 </svg>

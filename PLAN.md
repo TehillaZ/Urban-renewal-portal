@@ -55,7 +55,7 @@
 | Deployment | Vercel |
 | Email | Resend (+ React Email לתבניות) |
 | 3D Viewer | Three.js + `@react-three/fiber` + `@react-three/drei` |
-| SMS OTP | Supabase Auth + ספק SMS (Twilio / MessageBird / ספק ישראלי) |
+| התחברות | Supabase Auth — מייל + קוד חד-פעמי (נשלח ב-Resend), קישור כניסה אישי, כניסת הדגמה |
 | אנימציות | Framer Motion |
 
 ### ארכיטקטורה כללית
@@ -68,18 +68,17 @@ flowchart TB
         SystemAdmin[SystemAdmin]
     end
     subgraph supabase [Supabase]
-        Auth[SMS OTP Auth]
+        Auth[Email code Auth]
         DB[(PostgreSQL + RLS)]
         Storage[File Storage]
         EdgeFn[Edge Functions]
     end
     subgraph external [External Services]
         Resend[Resend Email]
-        SMS[SMS Provider]
         ThreeJS[Three.js 3D Models]
     end
     ResidentPortal --> Auth
-    Auth --> SMS
+    Auth --> Resend
     DeveloperAdmin --> DB
     SystemAdmin --> DB
     frontend --> Storage
@@ -151,7 +150,18 @@ renewal/
 | **יזם / מנהל פרויקט** | `developer` | פanel ניהול פרויקט | יצירת פרויקטים, ניהול בניינים ודיירים, העלאת מסמכים והדמיות, עדכון שלבים, שליחת הודעות |
 | **אדמין מערכת** | `admin` | פanel מערכת מלא | ניהול חברות (tenants), הרשאות, אנליטיקות מערכת |
 
-> **הערה:** באפיון המקורי מופיע `digger` — ביישום נשתמש ב-`resident` לבהירות.
+> שלושת התפקידים במערכת ובקוד: **דייר (`resident`)**, **יזם (`developer`)**, **אדמין (`admin`)**.
+
+### כניסה למערכת (כפי שבנויה)
+
+| דרך כניסה | למי | איך זה עובד |
+|-----------|-----|--------------|
+| **מייל + קוד חד-פעמי** | כל מי שרשום (דייר לפי המייל שהיזם הזין; יזם/אדמין ברשימת "צוות והרשאות") | מזינים מייל ← מקבלים מייל עם קוד בן 6 ספרות (וגם קישור) ← מזינים את הקוד ← נכנסים למסך של התפקיד |
+| **קישור כניסה אישי** | דייר (היזם יוצר) או איש צוות (האדמין יוצר) | הקישור נשלח בוואטסאפ / מ-Gmail / SMS; לחיצה ואז "כניסה לפורטל" — בלי קוד. עובד פעם אחת, תקף 7 ימים |
+| **כניסת הדגמה** | מייל ההדגמה (`DEMO_LOGIN_EMAILS`), עד תאריך התפוגה (`DEMO_LOGIN_UNTIL`) | מזינים את מייל ההדגמה ← בוחרים תפקיד (דייר / יזם / אדמין) ← נכנסים בלי קוד. נכבה מעצמו בתאריך התפוגה |
+
+אין כניסה בטלפון + SMS (החלטה 2) — הטלפון של הדייר משמש לפרטי קשר ולשליחת קישור הכניסה בוואטסאפ.
+
 
 ### מטריצת הרשאות
 
@@ -356,7 +366,7 @@ flowchart LR
 
 | # | מודול | תיאור | מורכבות | תלויות |
 |---|-------|-------|---------|--------|
-| 1 | **משתמשים והרשאות** | ניהול כניסות, תפקידים, SMS OTP, RLS | בינונית | — (בסיס) |
+| 1 | **משתמשים והרשאות** | ניהול כניסות (מייל + קוד, קישור כניסה), תפקידים, RLS | בינונית | — (בסיס) |
 | 2 | **פרויקטים** | יצירת פרויקטים, בניינים, שלבי התקדמות | גבוהה | משתמשים |
 | 3 | **פורטל דיירים** | דשבורד אישי, חוויית משתמש, timeline | גבוהה | פרויקטים + דיירים |
 | 4 | **חתימות** | חתימה דיגיטלית, ניהול הסכמים, audit trail | גבוהה | מסמכים + משתמשים |
@@ -366,7 +376,7 @@ flowchart LR
 ### פיצ'רים מרכזיים לפי מודול
 
 #### מודול 1 — משתמשים והרשאות
-- התחברות באמצעות טלפון + SMS OTP
+- התחברות במייל + קוד חד-פעמי, או בקישור כניסה אישי (וואטסאפ / מייל)
 - ניהול תפקידים (resident / developer / admin)
 - Middleware להגנה על routes
 - RLS policies
@@ -651,7 +661,7 @@ CREATE POLICY admin_full_access ON projects
 
 | שלב | שם | מורכבות | תלויות |
 |-----|-----|---------|--------|
-| 1 | תשתית + Auth SMS | בינונית | — |
+| 1 | תשתית + התחברות (מייל + קוד) | בינונית | — |
 | 2 | פרויקטים ודיירים | גבוהה | שלב 1 |
 | 3 | דשבורד דייר בסיסי | גבוהה | שלב 2 |
 | 4 | מסמכים | בינונית | שלב 2 |
@@ -664,9 +674,9 @@ CREATE POLICY admin_full_access ON projects
 
 ---
 
-### שלב 1 — תשתית + Auth SMS
+### שלב 1 — תשתית + התחברות (מייל + קוד)
 
-**מטרה:** הקמת פרויקט Next.js, חיבור Supabase, מערכת התחברות SMS OTP.
+**מטרה:** הקמת פרויקט Next.js, חיבור Supabase, מערכת התחברות במייל + קוד חד-פעמי.
 
 **קבצים צפויים:**
 ```
@@ -686,13 +696,13 @@ tailwind.config.ts
 1. `npx create-next-app@latest` — TypeScript, Tailwind, App Router
 2. התקנת `@supabase/supabase-js`, `@supabase/ssr`
 3. יצירת Supabase project + migrations ראשוניות (users, companies)
-4. הגדרת SMS OTP ב-Supabase Auth
-5. מסך login — שדה טלפון + OTP
+4. הגדרת התחברות במייל ב-Supabase Auth; שליחת הקוד דרך Resend
+5. מסך login — שדה מייל + קוד בן 6 ספרות
 6. Middleware — redirect לפי role (resident → dashboard, developer → projects)
 7. Layout בסיסי עם RTL support
 
 **Acceptance Criteria:**
-- [ ] דייר יכול להיכנס עם טלפון + SMS
+- [ ] דייר יכול להיכנס עם מייל + קוד
 - [ ] Redirect אוטומטי לפי role
 - [ ] RLS policies בסיסיות פעילות
 - [ ] `.env.local` מוגדר עם Supabase keys
@@ -1019,14 +1029,18 @@ lib/animations.ts
 
 ```mermaid
 flowchart TD
-    Start([דייר מקבל SMS/מייל]) --> OpenLink[פותח קישור למערכת]
-    OpenLink --> LoginPage[מסך התחברות]
-    LoginPage --> EnterPhone[מזין מספר טלפון]
-    EnterPhone --> SendOTP[שליחת קוד SMS]
-    SendOTP --> EnterOTP[מזין קוד OTP]
-    EnterOTP --> ValidateOTP{קוד תקין?}
-    ValidateOTP -->|לא| EnterOTP
-    ValidateOTP -->|כן| Dashboard[דשבורד אישי]
+    Start([היזם מוסיף את הדייר עם מייל]) --> Choice{איך נכנסים?}
+    Choice -->|קישור אישי| Link[היזם שולח קישור בוואטסאפ / מ-Gmail]
+    Link --> Welcome[מסך ברוכים הבאים]
+    Welcome --> EnterBtn[לחיצה על כניסה לפורטל]
+    EnterBtn --> Dashboard[דשבורד אישי]
+    Choice -->|מייל + קוד| LoginPage[מסך התחברות]
+    LoginPage --> EnterEmail[מזין מייל]
+    EnterEmail --> SendCode[קוד בן 6 ספרות נשלח במייל]
+    SendCode --> EnterCode[מזין את הקוד]
+    EnterCode --> ValidateCode{קוד תקין?}
+    ValidateCode -->|לא| EnterCode
+    ValidateCode -->|כן| Dashboard
 ```
 
 ### מסלול דייר — מצפייה לחתימה
@@ -1111,14 +1125,15 @@ flowchart TD
 
 ## 8. אינטגרציות
 
-### SMS OTP — התחברות
+### התחברות — מייל + קוד
 
 | פרמטר | ערך |
 |-------|-----|
-| **Provider** | Supabase Auth + Twilio / MessageBird / ספק ישראלי (019, Inforu) |
-| **Flow** | phone → OTP 6 digits → verify → session |
-| **Rate limit** | 3 attempts / 5 min |
-| **Session** | JWT via Supabase, refresh token |
+| **Provider** | Supabase Auth (יצירת הקוד) + Resend (שליחת המייל) |
+| **Flow** | email → קוד בן 6 ספרות במייל → verify → session |
+| **Rate limit** | קוד אחד לדקה למייל, 5 לשעה למייל, 80 מיילי כניסה ביום לכל המערכת |
+| **Session** | JWT via Supabase, refresh token (נשארים מחוברים במכשיר) |
+| **בלי מייל** | קישור כניסה אישי (חד-פעמי, 7 ימים) שהיזם/האדמין שולחים בעצמם |
 
 ### חתימה דיגיטלית
 
@@ -1256,9 +1271,10 @@ export async function onResidentCreated(resident: Resident) {
 ### לדייר (Resident)
 
 #### כניסה
-1. היזם מוסיף את הדייר עם כתובת מייל ← הדייר מקבל **מייל הזמנה** עם קישור לפורטל.
-2. במסך הכניסה מזינים את המייל ← מגיע מייל עם **קוד בן 6 ספרות** (וגם קישור כניסה ישיר).
-3. מזינים את הקוד ← נכנסים ל**דשבורד** האישי.
+1. היזם מוסיף את הדייר עם כתובת מייל (המייל הוא שם המשתמש שלו).
+2. **הדרך הקלה — קישור כניסה אישי:** היזם פותח ··· ליד הדייר ← "קישור כניסה" ← שולח בוואטסאפ או מ-Gmail. הדייר לוחץ על הקישור ← "כניסה לפורטל" ← נכנס לדשבורד, בלי קוד.
+3. **או מייל + קוד:** במסך הכניסה מזינים את המייל ← מגיע מייל עם **קוד בן 6 ספרות** ← מזינים ← נכנסים ל**דשבורד** האישי.
+4. **בהצגה:** מייל ההדגמה (`demo@renewal.demo`) נכנס בלי קוד — בוחרים תפקיד (דייר / יזם / אדמין) ולוחצים "היכנס".
 
 #### מה יש בפורטל
 1. **דשבורד** — הדירה העתידית (תמונת הדמיה), מה מקבלים, אחוז החתימות בפרויקט (מתעדכן בזמן אמת), **עדכונים מהפרויקט** (הודעות מהיזם ושינויי שלב), סטטוס אישי וציר זמן.
@@ -1321,18 +1337,15 @@ NEXT_PUBLIC_SUPABASE_URL=https://xxxxx.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIs...
 SUPABASE_SERVICE_ROLE_KEY=eyJhbGciOiJIUzI1NiIs...
 
-# Resend
+# Resend (login codes and project emails)
 RESEND_API_KEY=re_xxxxxxxxxx
-RESEND_FROM_EMAIL=noreply@yourdomain.com
+EMAIL_FROM="Renewal <login@yourdomain.com>"   # after a domain is verified in Resend
+EMAIL_ONLY_TO=you@gmail.com                    # until then: only this address gets emails
 
-# App
-NEXT_PUBLIC_APP_URL=http://localhost:3000
-
-# SMS (if not using Supabase built-in)
-SMS_PROVIDER=twilio
-TWILIO_ACCOUNT_SID=ACxxxxxxxx
-TWILIO_AUTH_TOKEN=xxxxxxxx
-TWILIO_PHONE_NUMBER=+972xxxxxxxx
+# Roles at login
+MULTI_ROLE_EMAILS=you@gmail.com                # these emails pick resident / developer / admin when logging in
+DEMO_LOGIN_EMAILS=demo@renewal.demo            # no-code demo login...
+DEMO_LOGIN_UNTIL=2026-10-12T23:59:00+03:00     # ...only until this date
 ```
 
 ### Vercel Environment Variables (Production)
@@ -1343,8 +1356,10 @@ TWILIO_PHONE_NUMBER=+972xxxxxxxx
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | All | Public anon key |
 | `SUPABASE_SERVICE_ROLE_KEY` | Production, Preview | Service role (server only) |
 | `RESEND_API_KEY` | Production, Preview | Resend API key |
-| `RESEND_FROM_EMAIL` | Production | Verified sender |
-| `NEXT_PUBLIC_APP_URL` | Production | `https://yourdomain.com` |
+| `EMAIL_FROM` | Production | Sender on a verified domain (when there is one) |
+| `EMAIL_ONLY_TO` | Production | Until a domain is verified: the only address that gets emails |
+| `MULTI_ROLE_EMAILS` | Production | Emails that pick their role at login |
+| `DEMO_LOGIN_EMAILS` / `DEMO_LOGIN_UNTIL` | Production | No-code demo login and its expiry |
 
 ---
 
@@ -1376,7 +1391,7 @@ TWILIO_PHONE_NUMBER=+972xxxxxxxx
 - [ ] Domain verified in Resend
 - [ ] Supabase RLS policies tested
 - [ ] Environment variables set in Vercel
-- [ ] SMS provider configured for production
+- [ ] Domain verified in Resend, `EMAIL_FROM` set, `EMAIL_ONLY_TO` removed
 - [ ] SSL/HTTPS active (automatic via Vercel)
 - [ ] Error monitoring (Sentry — optional)
 
@@ -1609,7 +1624,7 @@ TWILIO_PHONE_NUMBER=+972xxxxxxxx
 - [ ] Supabase project created
 - [ ] Vercel account connected
 - [ ] Resend account + domain verified
-- [ ] SMS provider account (Twilio / other)
+- [x] Login by email + code (no SMS provider needed — decision 2)
 - [ ] GitHub repository created
 - [ ] `.env.local` configured locally
 - [ ] Design assets ready (logo, sample 3D model, sample PDF)

@@ -29,15 +29,19 @@ async function assignPickedRole(email: string, role: Role): Promise<boolean> {
     if (existing && !existing.archived_at) return true;
     // Its resident was archived: free the email (unique) and take another resident.
     if (existing) await admin.from("residents").update({ email: null }).eq("id", existing.id);
-    const { data: resident } = await admin
+    // Prefer a resident whose future apartment is set up, so the demo shows the 3D apartment, not "in preparation".
+    const free = () => admin.from("residents").select("id").is("email", null).is("archived_at", null).eq("signed", false);
+    const { data: withApartment } = await admin
       .from("residents")
-      .select("id")
+      .select("id, apartments_future!inner(id)")
       .is("email", null)
       .is("archived_at", null)
       .eq("signed", false)
       .order("created_at")
       .limit(1)
       .maybeSingle();
+    const { data: anyResident } = withApartment ? { data: null } : await free().order("created_at").limit(1).maybeSingle();
+    const resident = withApartment ?? anyResident;
     if (!resident) return false;
     const { error } = await admin.from("residents").update({ email }).eq("id", resident.id);
     return !error;

@@ -504,19 +504,19 @@ tailwind.config.ts          — colors, fonts
 │                    [gradient background]                    │
 │                                                             │
 │              ┌─────────────────────────┐                    │
-│              │      [Logo דקל בנייה]    │                    │
+│              │       [ Renewal ]       │                    │
 │              │                         │                    │
 │              │   ברוכים הבאים          │                    │
 │              │   לפortal פינוי-בינוי   │                    │
 │              │                         │                    │
 │              │   ┌─────────────────┐   │                    │
-│              │   │ 050-1234567     │   │  ← phone          │
+│              │   │ name@example.com│   │  ← email          │
 │              │   └─────────────────┘   │                    │
 │              │                         │                    │
 │              │   [ שלח קוד ]           │  ← primary CTA    │
 │              │                         │                    │
 │              │   ┌─┬─┬─┬─┬─┬─┐       │                    │
-│              │   │1│2│3│4│5│6│       │  ← OTP (step 2)   │
+│              │   │1│2│3│4│5│6│       │  ← code (step 2)  │
 │              │   └─┴─┴─┴─┴─┴─┘       │                    │
 │              │                         │                    │
 │              │   [ היכנס ]             │                    │
@@ -529,15 +529,18 @@ tailwind.config.ts          — colors, fonts
 
 **מפרט:**
 - Card: max-width 400px, centered, `bg-secondary/90`, `backdrop-blur`
-- Step 1: phone input → "שלח קוד"
-- Step 2: OTP 6 boxes → "היכנס"
-- Mock: OTP `123456` → redirect לפי role (dev toolbar בפינה)
-- Error state: "קוד שגוי" (border red) — רק אם OTP != 123456
+- Step 1: email input → "שלח קוד" (קוד בן 6 ספרות נשלח במייל, דרך Resend)
+- Step 2: 6 תיבות לקוד → "היכנס" ← מעבר למסך התפקיד (דייר / יזם / אדמין)
+- מיילים שמותר להם לבחור תפקיד (`MULTI_ROLE_EMAILS`) רואים בשלב 2 גם "היכנס בתור" (דייר / יזם / אדמין)
+- מייל ההדגמה (`demo@renewal.demo`, עד `DEMO_LOGIN_UNTIL`): אין קוד — רק "היכנס בתור" ו"היכנס"
+- כניסה בלי מסך הזה: קישור כניסה אישי (`/auth/invite`) — מסך "שלום X, ברוכים הבאים" עם כפתור "כניסה לפורטל"
+- Error state: "קוד שגוי או שפג תוקפו" / "המייל לא רשום במערכת" (border red)
+- Mock mode (בלי Supabase): קוד `123456`, בחירת תפקיד במסך
 
 **Acceptance Criteria:**
 - [ ] RTL, dark theme, responsive mobile
-- [ ] OTP flow (2 steps) עובד
-- [ ] Mock redirect ל-dashboard / developer / admin
+- [x] מייל + קוד (2 שלבים) עובד
+- [x] Redirect ל-dashboard / developer / admin לפי התפקיד
 
 ---
 
@@ -978,7 +981,7 @@ Fixed bottom-left, `NODE_ENV=development` only.
 | `mockDocuments` | `documents` + Storage | signed URLs |
 | `mockApartmentFuture` | `apartments_future` | model_3d_url from Storage |
 | `mockCompletedProjects` | טבלה חדשה / CMS | |
-| `mock/auth.ts` OTP | Supabase Auth | SMS אמיתי |
+| `mock/auth.ts` OTP | Supabase Auth | מייל + קוד (Resend), קישור כניסה אישי |
 | Local sign state | `signatures` table | API route |
 | Dev toolbar role | JWT claims | middleware |
 
@@ -992,13 +995,13 @@ Fixed bottom-left, `NODE_ENV=development` only.
 |-----|-----|
 | Route | `/login` |
 | תפקיד | כולם |
-| Mock data | OTP `123456`, dev role switch |
+| Mock data | קוד `123456`, dev role switch |
 | Layout | Centered card, full viewport gradient |
-| Components | Input, OTP, Button, Logo |
-| States | step1-phone, step2-otp, error, loading |
+| Components | Input (email), OTP (6 תיבות), Select (תפקיד), Button, Logo |
+| States | step1-email, step2-code, step2-demo (בלי קוד), error, loading |
 | Mobile | Full width card, padding 16px |
 | Desktop | Card max 400px centered |
-| Interactions | phone → send → otp → login → redirect |
+| Interactions | email → send → code (או בחירת תפקיד בהדגמה) → login → redirect |
 
 ---
 
@@ -1263,7 +1266,7 @@ components/
 
 - [ ] Supabase project + migrations (ראה PLAN.MD)
 - [ ] החלפת `lib/mock/data.ts` ב-`lib/queries/*.ts`
-- [ ] Auth mock → Supabase OTP SMS
+- [x] Auth mock → Supabase, מייל + קוד
 - [ ] Upload dropzone → Supabase Storage
 - [ ] Signature canvas → POST `/api/signatures` → DB
 - [ ] Progress bar → Supabase query + optional Realtime
