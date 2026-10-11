@@ -767,6 +767,7 @@ th {
   z-index: 60;
   display: grid;
   place-items: center;
+  overflow-y: auto;
   background: rgba(10, 10, 15, 0.72);
   padding: 20px;
   backdrop-filter: blur(8px);
@@ -1313,12 +1314,20 @@ th {
 
 .modal-panel {
   display: flex;
-  max-height: calc(100vh - 40px);
+  max-height: calc(100dvh - 40px);
   flex-direction: column;
 }
 
+/* The body scrolls between a fixed header and fixed actions, so the save button is always on screen.
+   min-height: 0 lets the body shrink below its content inside the flex column (otherwise it can't scroll). */
 .modal-body {
+  min-height: 0;
   overflow: auto;
+}
+
+.modal-header,
+.modal-actions {
+  flex-shrink: 0;
 }
 
 .pdf-page {

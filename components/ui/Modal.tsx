@@ -3,6 +3,7 @@
 import { motion } from "framer-motion";
 import type { FormEvent, ReactNode } from "react";
 import { useEffect } from "react";
+import { createPortal } from "react-dom";
 
 type ModalProps = {
   title: string;
@@ -31,7 +32,9 @@ export function Modal({ title, titleId, children, actions, onClose, onSubmit, si
     };
   }, [onClose]);
 
-  return (
+  // Rendered on <body>: an animated (transformed) page wrapper would otherwise make "position: fixed" relative to
+  // the whole page instead of the screen, pushing the dialog — and its save button — below the fold.
+  return createPortal(
     <motion.div
       className="modal-backdrop"
       role="dialog"
@@ -64,6 +67,7 @@ export function Modal({ title, titleId, children, actions, onClose, onSubmit, si
         <div className="modal-body">{children}</div>
         {actions ? <div className="modal-actions">{actions}</div> : null}
       </motion.form>
-    </motion.div>
+    </motion.div>,
+    document.body,
   );
 }
