@@ -2,7 +2,7 @@
 
 import type { FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ApartmentSetupModal } from "@/components/developer/ApartmentSetupModal";
 import { ResidentTable, type ResidentTableRow } from "@/components/developer/ResidentTable";
 import { Button, LinkButton } from "@/components/ui/Button";
@@ -80,11 +80,15 @@ function DirectoryContent({
   const router = useRouter();
   const [residents, setResidents] = useState<ResidentTableRow[]>(initialResidents);
   const [isSaving, setIsSaving] = useState(false);
+  // A failed save stays visible inside the dialog (a toast is too easy to miss) until a field changes.
+  const [formError, setFormError] = useState("");
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<StatusFilter>("all");
   const [building, setBuilding] = useState(initialBuilding);
   const [dialog, setDialog] = useState<Dialog>(null);
   const closeDialog = useCallback(() => setDialog(null), []);
+  // A new dialog starts without the previous one's error.
+  useEffect(() => setFormError(""), [dialog]);
   const { toast, showToast } = useToast();
 
   // Archived residents only show under the "archive" filter and are left out of the counts.
@@ -123,7 +127,7 @@ function DirectoryContent({
       const result = await addResident(input, projectId);
       setIsSaving(false);
       if (!result.ok) {
-        showToast(result.error);
+        setFormError(result.error);
         return;
       }
       setResidents((current) => [result.resident, ...current]);
@@ -134,7 +138,7 @@ function DirectoryContent({
       const result = await updateResident(dialog.resident.id, input, projectId);
       setIsSaving(false);
       if (!result.ok) {
-        showToast(result.error);
+        setFormError(result.error);
         return;
       }
       updateRow(dialog.resident.id, result.resident);
@@ -283,11 +287,18 @@ function DirectoryContent({
           }
         >
           {buildings.length ? (
-            <ResidentFields
-              buildings={buildings}
-              resident={editing ?? undefined}
-              defaultBuilding={editing?.building ?? (building === "all" ? buildings[0]?.address : building)}
-            />
+            <div style={{ display: "grid", gap: 16 }} onChange={() => setFormError("")}>
+              <ResidentFields
+                buildings={buildings}
+                resident={editing ?? undefined}
+                defaultBuilding={editing?.building ?? (building === "all" ? buildings[0]?.address : building)}
+              />
+              {formError ? (
+                <p role="alert" className="form-error" style={{ margin: 0 }}>
+                  {formError}
+                </p>
+              ) : null}
+            </div>
           ) : (
             <p className="muted" style={{ margin: 0 }}>
               לפרויקט עוד אין בניינים. קודם מוסיפים בניין, ואז אפשר לשייך אליו דיירים.

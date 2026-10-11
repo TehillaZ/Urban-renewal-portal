@@ -406,6 +406,25 @@ function cleanResidentInput(input: ResidentInput): ResidentInput | null {
 
 const DUPLICATE_RESIDENT = "הטלפון, המייל או הדירה כבר קיימים";
 
+/**
+ * After a unique-constraint error: says exactly what is taken. The apartment belongs to this project, so its
+ * resident is named; a phone or email may belong to another company's resident, so that one is only reported.
+ */
+async function duplicateResidentMessage(resident: ResidentInput, buildingId: string, excludeId?: string) {
+  const admin = supabaseAdmin();
+  const [apartment, phone, email] = await Promise.all([
+    admin.from("residents").select("id, name").eq("building_id", buildingId).eq("apartment_number", resident.apt),
+    admin.from("residents").select("id").eq("phone", resident.phone),
+    admin.from("residents").select("id").eq("email", resident.email ?? ""),
+  ]);
+  const taken = <T extends { id: string }>(rows: T[] | null) => (rows ?? []).filter((row) => row.id !== excludeId);
+  const apartmentOwner = taken(apartment.data)[0];
+  if (apartmentOwner) return `דירה ${resident.apt} ב${resident.building} כבר שייכת ל${apartmentOwner.name}`;
+  if (taken(phone.data).length) return `הטלפון ${resident.phone} כבר רשום לדייר אחר במערכת`;
+  if (resident.email && taken(email.data).length) return `המייל ${resident.email} כבר רשום לדייר אחר במערכת`;
+  return DUPLICATE_RESIDENT;
+}
+
 async function findBuildingId(projectId: string, address: string) {
   const supabase = await supabaseUser();
   const { data } = await supabase.from("buildings").select("id").eq("project_id", projectId).eq("address", address).maybeSingle();
@@ -432,7 +451,7 @@ export async function addResident(input: ResidentInput, projectId: string): Prom
     apartment_number: resident.apt,
     email: resident.email ?? null,
   });
-  if (error) return { ok: false, error: error.code === "23505" ? DUPLICATE_RESIDENT : "שמירת הדייר נכשלה" };
+  if (error) return { ok: false, error: error.code === "23505" ? await duplicateResidentMessage(resident, buildingId) : "שמירת הדייר נכשלה" };
 
   if (resident.email) {
     const link = await portalUrl("/login");
@@ -507,7 +526,7 @@ export async function updateResident(residentId: string, input: ResidentInput, p
     .update({ building_id: buildingId, name: resident.name, phone: resident.phone, apartment_number: resident.apt, email: resident.email ?? null })
     .eq("id", residentId)
     .select("id");
-  if (error) return { ok: false, error: error.code === "23505" ? DUPLICATE_RESIDENT : "שמירת הדייר נכשלה" };
+  if (error) return { ok: false, error: error.code === "23505" ? await duplicateResidentMessage(resident, buildingId, residentId) : "שמירת הדייר נכשלה" };
   if (!data.length) return { ok: false, error: "הדייר לא נמצא" };
 
   refreshAll();
@@ -1199,7 +1218,17 @@ export async function deleteCompletedProject(companyId: string, id: string): Pro
 
 // ---------- Personal login links (lib/auth/loginLinks.ts) ----------
 
-export type LoginLinkResult = ActionResult<{ url: string; expiresAt: string; name: string; phone: string | null }>;
+export type LoginLinkResult = ActionResult<{
+  url: string;
+  expiresAt: string;
+  name: string;
+  phone: string | null;
+  email: string;
+  /** What the link opens, for the email subject: the resident's project, or "Renewal" for staff. */
+  place: string;
+  /** Signs the prefilled message. */
+  companyName: string;
+}>;
 
 /** Developer creates a login link for a resident (sent by WhatsApp/SMS). RLS decides whose residents they may read. */
 export async function createResidentLoginLink(residentId: string): Promise<LoginLinkResult> {
@@ -1207,11 +1236,12 @@ export async function createResidentLoginLink(residentId: string): Promise<Login
   const account = await requireAccount();
   const { data: resident } = await (await supabaseUser())
     .from("residents")
-    .select("name, phone, email, archived_at, buildings(project_id)")
+    .select("name, phone, email, archived_at, buildings(project_id, projects(name, companies(name)))")
     .eq("id", residentId)
     .maybeSingle();
   if (!resident || resident.archived_at) return { ok: false, error: "הדייר לא נמצא" };
   if (!resident.email) return { ok: false, error: "לדייר אין מייל — הוסיפו מייל בעריכת הדייר (המייל הוא שם המשתמש שלו)" };
+  const project = (resident.buildings as unknown as { projects: { name: string; companies: { name: string } | null } }).projects;
 
   const link = await createLoginLink(resident.email, account.userId);
   if (!link) return { ok: false, error: "יצירת הקישור נכשלה" };
@@ -1223,7 +1253,16 @@ export async function createResidentLoginLink(residentId: string): Promise<Login
       description: `נוצר קישור כניסה אישי ל${resident.name}`,
       metadata: { resident_id: residentId, login_link: true },
     });
-  return { ok: true, url: await portalUrl(`/auth/invite?token=${link.token}`), expiresAt: link.expiresAt, name: resident.name, phone: resident.phone };
+  return {
+    ok: true,
+    url: await portalUrl(`/auth/invite?token=${link.token}`),
+    expiresAt: link.expiresAt,
+    name: resident.name,
+    phone: resident.phone,
+    email: resident.email,
+    place: `פורטל הדיירים — ${project.name}`,
+    companyName: project.companies?.name ?? "",
+  };
 }
 
 /** Admin creates a login link for a staff member. */
@@ -1231,10 +1270,20 @@ export async function createStaffLoginLink(email: string): Promise<LoginLinkResu
   if (dataSource === "mock") return { ok: false, error: "קישורי כניסה זמינים רק במצב Supabase" };
   const account = await requireAdmin();
   if (!account) return { ok: false, error: "רק אדמין יכול ליצור קישור לאיש צוות" };
-  const { data: member } = await (await supabaseUser()).from("staff").select("email").eq("email", email).maybeSingle();
+  const { data: member } = await (await supabaseUser()).from("staff").select("email, role, companies(name)").eq("email", email).maybeSingle();
   if (!member) return { ok: false, error: "איש הצוות לא נמצא" };
 
   const link = await createLoginLink(member.email, account.userId);
   if (!link) return { ok: false, error: "יצירת הקישור נכשלה" };
-  return { ok: true, url: await portalUrl(`/auth/invite?token=${link.token}`), expiresAt: link.expiresAt, name: member.email, phone: null };
+  const companyName = (member.companies as unknown as { name: string } | null)?.name ?? "";
+  return {
+    ok: true,
+    url: await portalUrl(`/auth/invite?token=${link.token}`),
+    expiresAt: link.expiresAt,
+    name: member.email,
+    phone: null,
+    email: member.email,
+    place: member.role === "admin" ? "מערכת Renewal — ניהול" : `מערכת הניהול של ${companyName || "Renewal"}`,
+    companyName,
+  };
 }

@@ -39,6 +39,26 @@ export function LoginLinkModal({ title, create, onClose }: LoginLinkModalProps) 
   const link = result?.ok ? result : null;
   const until = link ? new Date(link.expiresAt).toLocaleDateString("he-IL", { day: "numeric", month: "long", timeZone: APP_TIME_ZONE }) : "";
   const message = link ? `שלום ${link.name}, זה קישור אישי לכניסה לפורטל הפרויקט: ${link.url}\nהקישור עובד פעם אחת ותקף עד ${until}.` : "";
+  // An email the user sends from their own mailbox (Gmail or their mail app) — no Resend, so it reaches anyone.
+  const firstName = link && !link.name.includes("@") ? link.name.split(" ")[0] : "";
+  const emailSubject = link ? `הזמנה ל${link.place}` : "";
+  const emailBody = link
+    ? [
+        firstName ? `שלום ${firstName},` : "שלום,",
+        "",
+        `מצורף קישור אישי לכניסה ל${link.place}:`,
+        link.url,
+        "",
+        `לחיצה על הקישור ואז על "כניסה לפורטל" — ואתם בפנים, בלי סיסמה ובלי קוד.`,
+        `הקישור אישי, עובד פעם אחת ותקף עד ${until}. אם הוא לא עובד, בקשו קישור חדש.`,
+        "",
+        "בברכה,",
+        link.companyName || "צוות הפרויקט",
+      ].join("\n")
+    : "";
+  const encoded = (value: string) => encodeURIComponent(value);
+  const gmailUrl = link ? `https://mail.google.com/mail/?view=cm&fs=1&to=${encoded(link.email)}&su=${encoded(emailSubject)}&body=${encoded(emailBody)}` : "";
+  const mailtoUrl = link ? `mailto:${encoded(link.email)}?subject=${encoded(emailSubject)}&body=${encoded(emailBody)}` : "";
 
   async function copy() {
     if (!link) return;
@@ -72,7 +92,7 @@ export function LoginLinkModal({ title, create, onClose }: LoginLinkModalProps) 
       ) : (
         <div style={{ display: "grid", gap: 12 }}>
           <p className="muted" style={{ margin: 0 }}>
-            שלחו את הקישור בוואטסאפ או ב-SMS. לחיצה עליו מכניסה ישר לפורטל, בלי קוד. הקישור עובד <strong>פעם אחת</strong> ותקף
+            שלחו את הקישור בוואטסאפ, במייל או ב-SMS. לחיצה עליו מכניסה ישר לפורטל, בלי קוד. הקישור עובד <strong>פעם אחת</strong> ותקף
             עד {until}; קישור חדש מבטל את הקודם.
           </p>
           <input className="field" dir="ltr" readOnly value={link.url} aria-label="קישור הכניסה" onFocus={(event) => event.currentTarget.select()} />
@@ -88,7 +108,16 @@ export function LoginLinkModal({ title, create, onClose }: LoginLinkModalProps) 
             >
               שלח בוואטסאפ
             </a>
+            <a className="button secondary" href={gmailUrl} target="_blank" rel="noreferrer">
+              שלח מ-Gmail
+            </a>
+            <a className="button ghost" href={mailtoUrl}>
+              שלח מאפליקציית המייל
+            </a>
           </div>
+          <p className="muted" style={{ margin: 0, fontSize: ".8rem" }}>
+            המייל נפתח מתיבת המייל שלכם, מוכן לשליחה אל <bdi dir="ltr">{link.email}</bdi> — בודקים ולוחצים &quot;שלח&quot;.
+          </p>
           <p className="muted" style={{ margin: 0, fontSize: ".8rem" }}>
             שימו לב: כל מי שמקבל את הקישור יכול להיכנס בשם האדם הזה — שלחו אותו רק אליו.
           </p>
